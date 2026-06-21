@@ -38,6 +38,8 @@ GEMINI.md
 .worktrees/
 .codex/*
 .claude/*
+!.claude/skills/
+!.claude/skills/**
 .gemini/*
 .serena/*
 .agent/*

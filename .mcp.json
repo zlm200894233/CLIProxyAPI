@@ -1,0 +1,9 @@
+{
+  "servers": {
+    "graphics-mcp": {
+      "command": "python",
+      "args": ["tools/graphics-mcp/graphics_mcp_server.py"],
+      "cwd": "."
+    }
+  }
+}
