@@ -1,6 +1,5 @@
-from __future__ import annotations
-
 from dataclasses import asdict, dataclass, field
+from pathlib import Path
 from typing import Any
 
 
@@ -64,10 +63,22 @@ class GraphicAsset:
             asset_id=data["asset_id"],
             kind=data["kind"],
             source_format=data["source_format"],
-            source_path=data["source_path"],
-            preview_path=data["preview_path"],
+            source_path=str(data["source_path"]),
+            preview_path=str(data["preview_path"]),
             exports=list(data.get("exports", [])),
             metadata=dict(data.get("metadata", {})),
             lineage=list(data.get("lineage", [])),
             status=data.get("status", "draft"),
         )
+
+    def source_file(self, assets_root: Path) -> Path:
+        return self._resolve_asset_path(assets_root, self.source_path)
+
+    def preview_file(self, assets_root: Path) -> Path:
+        return self._resolve_asset_path(assets_root, self.preview_path)
+
+    def _resolve_asset_path(self, assets_root: Path, stored_path: str) -> Path:
+        path = Path(stored_path)
+        if path.is_absolute():
+            return path
+        return assets_root / self.asset_id / path
