@@ -1,9 +1,17 @@
 from __future__ import annotations
 
 import json
+import sys
 from datetime import UTC, datetime
+from itertools import count
+from pathlib import Path
+from uuid import UUID
 
 import pytest
+
+TEST_ROOT = Path(__file__).resolve().parents[1]
+if str(TEST_ROOT) not in sys.path:
+    sys.path.insert(0, str(TEST_ROOT))
 
 from graphics_mcp import asset_store as asset_store_module
 from graphics_mcp.asset_store import AssetStore
@@ -39,21 +47,35 @@ def test_save_source_text_creates_unique_history_snapshots(tmp_path, monkeypatch
     )
 
     fixed_timestamp = datetime(2026, 6, 21, 12, 0, 0, tzinfo=UTC)
+    uuid_values = (
+        UUID("11111111-1111-4111-8111-111111111111"),
+        UUID("22222222-2222-4222-8222-222222222222"),
+    )
+    uuid_calls = count()
 
     class FixedDateTime:
         @staticmethod
         def now(tz=None):
             return fixed_timestamp
 
+    def fake_uuid4():
+        return uuid_values[next(uuid_calls)]
+
     monkeypatch.setattr(asset_store_module, "datetime", FixedDateTime)
+    monkeypatch.setattr(asset_store_module, "uuid4", fake_uuid4)
 
     store.save_source_text(asset.asset_id, "first version")
     store.save_source_text(asset.asset_id, "second version")
 
-    history_files = sorted((tmp_path / "assets" / asset.asset_id / "history").glob("*.mmd"))
+    history_dir = tmp_path / "assets" / asset.asset_id / "history"
+    history_files = list(history_dir.glob("*.mmd"))
     assert len(history_files) == 2
-    assert history_files[0].read_text(encoding="utf-8") == "first version"
-    assert history_files[1].read_text(encoding="utf-8") == "second version"
+    assert {path.read_text(encoding="utf-8") for path in history_files} == {
+        "first version",
+        "second version",
+    }
+    assert len({path.name for path in history_files}) == 2
+    assert all(path.name.startswith("20260621T120000.000000Z-") for path in history_files)
 
 
 def test_load_asset_uses_store_root_after_assets_directory_moves(tmp_path):
