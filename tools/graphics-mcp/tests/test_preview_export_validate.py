@@ -1,4 +1,11 @@
+import sys
 from pathlib import Path
+
+import pytest
+
+TEST_ROOT = Path(__file__).resolve().parents[1]
+if str(TEST_ROOT) not in sys.path:
+    sys.path.insert(0, str(TEST_ROOT))
 
 from graphics_mcp.server import (
     create_graphic_asset,
@@ -36,6 +43,16 @@ def test_export_graphic_asset_writes_requested_svg(tmp_path, monkeypatch):
     exported = export_graphic_asset(created["asset_id"], format="svg", output_name="status-badge")
     assert Path(exported["file_path"]).exists()
     assert exported["file_path"].endswith("status-badge.svg")
+
+
+def test_export_graphic_asset_rejects_non_svg_without_preview(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = create_graphic_asset("flowchart", "mermaid", "mmd")
+    save_graphic_asset(created["asset_id"], "flowchart TD\n  A-->B")
+
+    with pytest.raises(ValueError, match="does not include an SVG preview for export"):
+        export_graphic_asset(created["asset_id"], format="svg", output_name="flowchart")
 
 
 def test_validate_graphic_asset_rejects_invalid_svg(tmp_path, monkeypatch):

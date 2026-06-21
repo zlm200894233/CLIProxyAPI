@@ -74,11 +74,16 @@ def export_asset(asset: GraphicAsset, format: str, output_name: str | None = Non
     stem = _safe_name(output_name or asset.metadata.get("name", asset.asset_id))
 
     if format == "svg":
-        source_path = asset.preview_file(assets_root)
-        if not source_path.exists():
-            source_path = asset.source_file(assets_root)
         target = export_dir / f"{stem}.svg"
-        target.write_text(source_path.read_text(encoding="utf-8"), encoding="utf-8")
+        if asset.kind == "svg":
+            source_path = asset.source_file(assets_root)
+            target.write_text(source_path.read_text(encoding="utf-8"), encoding="utf-8")
+            return target
+
+        preview_path = asset.preview_file(assets_root)
+        if not preview_path.exists():
+            raise ValueError(f"Asset {asset.asset_id} does not include an SVG preview for export")
+        target.write_text(preview_path.read_text(encoding="utf-8"), encoding="utf-8")
         return target
 
     if format == asset.source_format:

@@ -143,26 +143,20 @@ def generate_svg_illustration_asset(
 
 def edit_svg_asset_source(store: AssetStore, *, asset_id: str, replacements: dict[str, str]) -> GraphicAsset:
     asset = store.load_asset(asset_id)
-    source_path = asset.source_file(store.assets_root)
-    source = source_path.read_text(encoding="utf-8")
+    source = asset.source_file(store.assets_root).read_text(encoding="utf-8")
     for old, new in replacements.items():
         source = source.replace(old, new)
-    source_path.write_text(source, encoding="utf-8")
-    store.save_asset(asset)
-    asset = store.load_asset(asset.asset_id)
+    asset = store.save_source_text(asset.asset_id, source)
     render_preview(asset)
     return store.load_asset(asset.asset_id)
 
 
 def optimize_svg_asset_source(store: AssetStore, *, asset_id: str) -> GraphicAsset:
     asset = store.load_asset(asset_id)
-    source_path = asset.source_file(store.assets_root)
-    source = source_path.read_text(encoding="utf-8")
+    source = asset.source_file(store.assets_root).read_text(encoding="utf-8")
     source = re.sub(r">\s+<", "><", source.strip())
     source = re.sub(r"\s{2,}", " ", source)
-    source_path.write_text(source, encoding="utf-8")
-    store.save_asset(asset)
-    asset = store.load_asset(asset.asset_id)
+    asset = store.save_source_text(asset.asset_id, source)
     render_preview(asset)
     return store.load_asset(asset.asset_id)
 
@@ -194,12 +188,9 @@ def normalize_svg_asset_dimensions(
     height: int,
 ) -> GraphicAsset:
     asset = store.load_asset(asset_id)
-    source_path = asset.source_file(store.assets_root)
-    source = source_path.read_text(encoding="utf-8")
+    source = asset.source_file(store.assets_root).read_text(encoding="utf-8")
     source = _inject_svg_dimensions(source, width, height)
-    source_path.write_text(source, encoding="utf-8")
-    store.save_asset(asset)
-    asset = store.load_asset(asset.asset_id)
+    asset = store.save_source_text(asset.asset_id, source)
     render_preview(asset)
     return store.load_asset(asset.asset_id)
 

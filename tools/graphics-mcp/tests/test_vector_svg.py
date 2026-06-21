@@ -1,5 +1,15 @@
+import sys
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import UUID
 
+import pytest
+
+TEST_ROOT = Path(__file__).resolve().parents[1]
+if str(TEST_ROOT) not in sys.path:
+    sys.path.insert(0, str(TEST_ROOT))
+
+from graphics_mcp import asset_store as asset_store_module
 from graphics_mcp.server import (
     edit_svg_asset,
     extract_svg_palette,
@@ -96,6 +106,53 @@ def test_edit_svg_asset_recolors_existing_source(tmp_path, monkeypatch):
     source = Path(updated["source_path"]).read_text(encoding="utf-8")
     assert "#ef4444" in source
     assert "#22c55e" not in source
+
+
+@pytest.mark.parametrize(
+    ("mutator", "kwargs"),
+    [
+        (edit_svg_asset, {"replacements": {"#22c55e": "#ef4444"}}),
+        (optimize_svg_asset, {}),
+        (normalize_svg_dimensions, {"width": 512, "height": 192}),
+    ],
+)
+def test_svg_mutations_snapshot_history(tmp_path, monkeypatch, mutator, kwargs):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    fixed_timestamp = datetime(2026, 6, 21, 12, 0, 0, tzinfo=UTC)
+    uuid_values = iter(
+        [
+            UUID("11111111-1111-4111-8111-111111111111"),
+            UUID("22222222-2222-4222-8222-222222222222"),
+            UUID("33333333-3333-4333-8333-333333333333"),
+        ]
+    )
+
+    class FixedDateTime:
+        @staticmethod
+        def now(tz=None):
+            return fixed_timestamp
+
+    def fake_uuid4():
+        return next(uuid_values)
+
+    monkeypatch.setattr(asset_store_module, "datetime", FixedDateTime)
+    monkeypatch.setattr(asset_store_module, "uuid4", fake_uuid4)
+
+    created = generate_svg_logo(
+        name="cliproxy",
+        wordmark="CLIProxy",
+        primary_color="#111827",
+        accent_color="#22c55e",
+    )
+    history_dir = Path(created["source_path"]).parents[1] / "history"
+    assert len(list(history_dir.glob("*.svg"))) == 1
+
+    updated = mutator(asset_id=created["asset_id"], **kwargs)
+
+    assert updated["asset_id"] == created["asset_id"]
+    history_files = list(history_dir.glob("*.svg"))
+    assert len(history_files) == 2
 
 
 def test_extract_svg_palette_returns_unique_hex_colors(tmp_path, monkeypatch):
