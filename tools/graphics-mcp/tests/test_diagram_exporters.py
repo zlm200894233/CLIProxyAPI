@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+from graphics_mcp.adapters.diagram_drawio import edit_drawio_asset, generate_drawio_asset
+from graphics_mcp.adapters.diagram_excalidraw import edit_excalidraw_asset, generate_excalidraw_asset
+from graphics_mcp.config import get_settings
+
+
+def test_generate_excalidraw_asset_writes_valid_document_and_preview(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    asset = generate_excalidraw_asset(
+        name="request-flow",
+        title='Request <Flow> & "Check"',
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "CLIProxyAPI"},
+            {"id": "model", "label": "Model"},
+        ],
+        edges=[
+            {"source": "client", "target": "proxy", "label": "HTTP"},
+            {"source": "proxy", "target": "model", "label": "Upstream"},
+        ],
+    )
+
+    source = get_settings().assets_root / asset.asset_id / asset.source_path
+    preview = get_settings().assets_root / asset.asset_id / asset.preview_path
+    document = json.loads(source.read_text(encoding="utf-8"))
+
+    assert asset.kind == "excalidraw"
+    assert asset.source_format == "excalidraw"
+    assert document["type"] == "excalidraw"
+    assert document["elements"]
+    assert document["appState"]["viewBackgroundColor"] == "#f8fafc"
+    assert preview.exists()
+    assert "Request &lt;Flow&gt; &amp; &quot;Check&quot;" in preview.read_text(encoding="utf-8")
+
+
+def test_edit_excalidraw_asset_updates_existing_document_in_place(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_excalidraw_asset(
+        name="request-flow",
+        title="Original",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "CLIProxyAPI"},
+        ],
+        edges=[{"source": "client", "target": "proxy", "label": "HTTP"}],
+    )
+
+    edited = edit_excalidraw_asset(
+        asset_id=created.asset_id,
+        title="",
+        nodes=[],
+        edges=[],
+    )
+
+    document = json.loads((get_settings().assets_root / edited.asset_id / edited.source_path).read_text(encoding="utf-8"))
+    assert edited.asset_id == created.asset_id
+    assert edited.lineage == created.lineage
+    assert document["appState"]["name"] == ""
+    assert document["elements"] == []
+
+
+def test_generate_drawio_asset_writes_valid_xml_and_preview(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    asset = generate_drawio_asset(
+        name="request-flow",
+        title='Request <Flow> & "Check"',
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "CLIProxyAPI"},
+            {"id": "model", "label": "Model"},
+        ],
+        edges=[
+            {"source": "client", "target": "proxy", "label": "HTTP"},
+            {"source": "proxy", "target": "model", "label": "Upstream"},
+        ],
+    )
+
+    source = get_settings().assets_root / asset.asset_id / asset.source_path
+    preview = get_settings().assets_root / asset.asset_id / asset.preview_path
+    xml = source.read_text(encoding="utf-8")
+    root = ET.fromstring(xml)
+
+    assert asset.kind == "drawio"
+    assert asset.source_format == "drawio"
+    assert root.tag == "mxfile"
+    assert root.find("diagram") is not None
+    assert preview.exists()
+    assert "Request &lt;Flow&gt; &amp; &quot;Check&quot;" in preview.read_text(encoding="utf-8")
+
+
+def test_edit_drawio_asset_updates_existing_document_in_place(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_drawio_asset(
+        name="request-flow",
+        title="Original",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "CLIProxyAPI"},
+        ],
+        edges=[{"source": "client", "target": "proxy", "label": "HTTP"}],
+    )
+
+    edited = edit_drawio_asset(
+        asset_id=created.asset_id,
+        title="",
+        nodes=[],
+        edges=[],
+    )
+
+    xml = (get_settings().assets_root / edited.asset_id / edited.source_path).read_text(encoding="utf-8")
+    assert edited.asset_id == created.asset_id
+    assert edited.lineage == created.lineage
+    assert "Original" not in xml
+    assert "<diagram name=\"\"" in xml

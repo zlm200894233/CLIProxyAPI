@@ -5,6 +5,8 @@ from typing import Any
 
 from mcp.server import FastMCP
 
+from graphics_mcp.adapters.diagram_drawio import edit_drawio_asset, generate_drawio_asset
+from graphics_mcp.adapters.diagram_excalidraw import edit_excalidraw_asset, generate_excalidraw_asset
 from graphics_mcp.adapters.diagram_mermaid import edit_mermaid_asset, generate_mermaid_asset
 from graphics_mcp.adapters.diagram_spec import layout_nodes, route_edges
 from graphics_mcp.adapters.vector_svg import (
@@ -208,4 +210,48 @@ def edit_mermaid_diagram(
     edges: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     asset = edit_mermaid_asset(get_store(), asset_id=asset_id, title=title, nodes=nodes, edges=edges)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def generate_excalidraw_diagram(
+    name: str,
+    title: str,
+    nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+) -> dict[str, Any]:
+    asset = generate_excalidraw_asset(name=name, title=title, nodes=nodes, edges=edges)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def edit_excalidraw_diagram(
+    asset_id: str,
+    title: str | None = None,
+    nodes: list[dict[str, Any]] | None = None,
+    edges: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    asset = edit_excalidraw_asset(asset_id=asset_id, title=title, nodes=nodes, edges=edges)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def generate_drawio_diagram(
+    name: str,
+    title: str,
+    nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+) -> dict[str, Any]:
+    asset = generate_drawio_asset(name=name, title=title, nodes=nodes, edges=edges)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def edit_drawio_diagram(
+    asset_id: str,
+    title: str | None = None,
+    nodes: list[dict[str, Any]] | None = None,
+    edges: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    asset = edit_drawio_asset(asset_id=asset_id, title=title, nodes=nodes, edges=edges)
     return _asset_payload(asset)
