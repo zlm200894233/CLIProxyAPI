@@ -24,6 +24,17 @@ from graphics_mcp.config import get_settings
 from graphics_mcp.models import GraphicAsset
 from graphics_mcp.preview_svg import export_asset, render_preview, validate_asset
 
+
+
+def _refresh_preview_if_available(asset: GraphicAsset) -> None:
+    if asset.kind == "svg":
+        render_preview(asset)
+        return
+
+    preview_svg = asset.metadata.get("preview_svg")
+    if isinstance(preview_svg, str) and preview_svg.strip():
+        render_preview(asset)
+
 mcp = FastMCP("graphics-mcp")
 
 
@@ -43,7 +54,7 @@ def _asset_payload(asset: GraphicAsset) -> dict[str, Any]:
 
     payload["source_path"] = _absolute_path(payload["source_path"])
     payload["preview_path"] = _absolute_path(payload["preview_path"])
-    payload["exports"] = [_absolute_path(export_path) for export_path in payload.get("exports", [])]
+    payload["exports"] = [path.resolve().as_posix() for path in asset.export_files(assets_root)]
     return payload
 
 
@@ -55,7 +66,9 @@ def create_graphic_asset(name: str, kind: str, source_format: str) -> dict[str, 
 
 @mcp.tool()
 def save_graphic_asset(asset_id: str, source_text: str) -> dict[str, Any]:
-    asset = get_store().save_source_text(asset_id=asset_id, source_text=source_text)
+    store = get_store()
+    asset = store.save_source_text(asset_id=asset_id, source_text=source_text)
+    _refresh_preview_if_available(asset)
     return _asset_payload(asset)
 
 

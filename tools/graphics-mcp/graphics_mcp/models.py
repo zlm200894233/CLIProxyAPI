@@ -108,3 +108,14 @@ class GraphicAsset:
             self.preview_path,
             expected_root="preview",
         )
+
+    def export_files(self, assets_root: Path) -> list[Path]:
+        return [
+            resolve_asset_subpath(
+                assets_root,
+                self.asset_id,
+                stored_path,
+                expected_root="export",
+            )
+            for stored_path in self.exports
+        ]

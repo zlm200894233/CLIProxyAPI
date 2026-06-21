@@ -194,6 +194,28 @@ def test_normalize_svg_dimensions_injects_size_if_missing(tmp_path, monkeypatch)
     assert 'viewBox="0 0 128 128"' in source
 
 
+def test_normalize_svg_dimensions_preserves_self_closing_root_tag(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_svg_icon(
+        name="normalize-self-closing",
+        label="NS",
+        shape="circle",
+        primary_color="#111827",
+        accent_color="#60a5fa",
+    )
+
+    source_path = Path(created["source_path"])
+    source_path.write_text("<svg xmlns='http://www.w3.org/2000/svg' />", encoding="utf-8")
+
+    updated = normalize_svg_dimensions(created["asset_id"], width=128, height=128)
+    source = Path(updated["source_path"]).read_text(encoding="utf-8")
+    assert source.strip().endswith("/>")
+    assert 'width="128"' in source
+    assert 'height="128"' in source
+    assert 'viewBox="0 0 128 128"' in source
+
+
 def test_trace_raster_to_svg_wraps_png_in_svg_image_tag(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 

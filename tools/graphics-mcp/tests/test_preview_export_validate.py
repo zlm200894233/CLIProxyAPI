@@ -10,6 +10,7 @@ if str(TEST_ROOT) not in sys.path:
 from graphics_mcp.server import (
     create_graphic_asset,
     export_graphic_asset,
+    generate_mermaid_diagram,
     preview_graphic_asset,
     save_graphic_asset,
     validate_graphic_asset,
@@ -45,14 +46,53 @@ def test_export_graphic_asset_writes_requested_svg(tmp_path, monkeypatch):
     assert exported["file_path"].endswith("status-badge.svg")
 
 
-def test_export_graphic_asset_rejects_non_svg_without_preview(tmp_path, monkeypatch):
+def test_save_graphic_asset_keeps_non_svg_preview_exportable_without_manual_preview(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
-    created = create_graphic_asset("flowchart", "mermaid", "mmd")
-    save_graphic_asset(created["asset_id"], "flowchart TD\n  A-->B")
+    created = generate_mermaid_diagram(
+        name="request-flow",
+        title="Request Flow",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "Proxy"},
+        ],
+        edges=[{"source": "client", "target": "proxy", "label": "HTTP"}],
+    )
 
-    with pytest.raises(ValueError, match="does not include an SVG preview for export"):
-        export_graphic_asset(created["asset_id"], format="svg", output_name="flowchart")
+    source_text = Path(created["source_path"]).read_text(encoding="utf-8")
+    preview_path = Path(created["preview_path"])
+    preview_path.unlink()
+
+    save_graphic_asset(created["asset_id"], source_text)
+    exported = export_graphic_asset(created["asset_id"], format="svg", output_name="request-flow")
+
+    assert preview_path.exists()
+    assert Path(exported["file_path"]).exists()
+    assert "Client" in Path(exported["file_path"]).read_text(encoding="utf-8")
+
+
+def test_export_graphic_asset_renders_missing_mermaid_preview_from_metadata(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_mermaid_diagram(
+        name="request-flow",
+        title="Request Flow",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "Proxy"},
+        ],
+        edges=[{"source": "client", "target": "proxy", "label": "HTTP"}],
+    )
+
+    preview_path = Path(created["preview_path"])
+    preview_path.unlink()
+
+    exported = export_graphic_asset(created["asset_id"], format="svg", output_name="request-flow")
+    exported_text = Path(exported["file_path"]).read_text(encoding="utf-8")
+
+    assert Path(exported["file_path"]).exists()
+    assert "<svg" in exported_text
+    assert "Client" in exported_text
 
 
 def test_validate_graphic_asset_rejects_invalid_svg(tmp_path, monkeypatch):

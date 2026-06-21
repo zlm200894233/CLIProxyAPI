@@ -11,6 +11,9 @@ def layout_nodes(
     start_x: int = 80,
     start_y: int = 80,
 ) -> list[dict[str, Any]]:
+    if columns <= 0:
+        raise ValueError("columns must be a positive integer")
+
     laid_out: list[dict[str, Any]] = []
     for index, node in enumerate(nodes):
         row = index // columns

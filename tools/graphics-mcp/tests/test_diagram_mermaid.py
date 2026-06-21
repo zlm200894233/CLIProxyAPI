@@ -18,6 +18,11 @@ def test_layout_diagram_nodes_assigns_grid_positions():
     assert laid_out[2]["y"] == 220
 
 
+def test_layout_diagram_nodes_rejects_non_positive_columns():
+    with pytest.raises(ValueError, match="columns must be a positive integer"):
+        layout_diagram_nodes([{"id": "client", "label": "Client"}], columns=0)
+
+
 def test_route_diagram_edges_uses_laid_out_nodes():
     nodes = [
         {"id": "client", "label": "Client", "x": 80, "y": 80},
@@ -73,6 +78,34 @@ def test_generate_mermaid_diagram_escapes_text_and_preview_svg(tmp_path, monkeyp
     assert '&lt;Flow&gt;' in preview
     assert 'Client [A] & B' not in preview
     assert 'Client [A] &amp; B' in preview
+
+
+def test_generate_mermaid_diagram_sanitizes_node_identifiers(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_mermaid_diagram(
+        name="request-flow",
+        title="Request Flow",
+        nodes=[
+            {"id": "client app", "label": "Client"},
+            {"id": "proxy/api", "label": "Proxy"},
+            {"id": "proxy api", "label": "Proxy Copy"},
+        ],
+        edges=[
+            {"source": "client app", "target": "proxy/api", "label": "HTTP"},
+            {"source": "proxy/api", "target": "proxy api", "label": "Retry"},
+        ],
+    )
+
+    source = Path(created["source_path"]).read_text(encoding="utf-8")
+
+    assert 'client app["Client"]' not in source
+    assert 'proxy/api["Proxy"]' not in source
+    assert 'm_client_app["Client"]' in source
+    assert 'm_proxy_api["Proxy"]' in source
+    assert 'm_proxy_api_2["Proxy Copy"]' in source
+    assert 'm_client_app -->|HTTP| m_proxy_api' in source
+    assert 'm_proxy_api -->|Retry| m_proxy_api_2' in source
 
 
 @pytest.mark.parametrize(

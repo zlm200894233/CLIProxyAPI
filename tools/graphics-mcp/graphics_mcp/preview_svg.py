@@ -82,6 +82,8 @@ def export_asset(asset: GraphicAsset, format: str, output_name: str | None = Non
 
         preview_path = asset.preview_file(assets_root)
         if not preview_path.exists():
+            render_preview(asset)
+        if not preview_path.exists():
             raise ValueError(f"Asset {asset.asset_id} does not include an SVG preview for export")
         target.write_text(preview_path.read_text(encoding="utf-8"), encoding="utf-8")
         return target

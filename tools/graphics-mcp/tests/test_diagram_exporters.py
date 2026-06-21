@@ -161,6 +161,29 @@ def test_edit_drawio_asset_updates_existing_document_in_place(tmp_path, monkeypa
     assert 'as_=' not in xml
 
 
+def test_generate_drawio_asset_uses_unique_edge_ids_for_parallel_edges(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    asset = generate_drawio_asset(
+        name="parallel-edges",
+        title="Parallel Edges",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "Proxy"},
+        ],
+        edges=[
+            {"source": "client", "target": "proxy", "label": "HTTP"},
+            {"source": "client", "target": "proxy", "label": "gRPC"},
+        ],
+    )
+
+    xml = (get_settings().assets_root / asset.asset_id / asset.source_path).read_text(encoding="utf-8")
+    root = ET.fromstring(xml)
+    edge_ids = [cell.attrib["id"] for cell in root.findall(".//mxCell[@edge='1']")]
+
+    assert edge_ids == ["edge-client-proxy-1", "edge-client-proxy-2"]
+
+
 def test_search_diagram_shapes_finds_matching_shapes():
     shapes = [
         {"id": "client", "label": "Client", "kind": "actor"},

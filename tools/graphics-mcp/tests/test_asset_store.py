@@ -144,3 +144,21 @@ def test_save_source_text_rejects_traversal_source_paths(tmp_path, stored_path):
 
     with pytest.raises(ValueError, match="Stored asset path"):
         store.save_source_text(asset.asset_id, "blocked")
+
+
+@pytest.mark.parametrize("stored_path", ["../outside.svg", "export/../../meta.json"])
+def test_load_asset_rejects_traversal_export_paths(tmp_path, stored_path):
+    store = AssetStore(tmp_path / "assets")
+    asset = store.create_asset(
+        name="router-diagram",
+        kind="mermaid",
+        source_format="mmd",
+    )
+
+    meta_path = tmp_path / "assets" / asset.asset_id / "meta.json"
+    data = json.loads(meta_path.read_text(encoding="utf-8"))
+    data["exports"] = [stored_path]
+    meta_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Stored asset path"):
+        store.load_asset(asset.asset_id)

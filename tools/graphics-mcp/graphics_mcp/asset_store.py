@@ -73,6 +73,7 @@ class AssetStore:
     def save_asset(self, asset: GraphicAsset) -> GraphicAsset:
         asset.source_file(self.assets_root)
         asset.preview_file(self.assets_root)
+        asset.export_files(self.assets_root)
         asset.metadata["updated_at"] = _now()
         meta_path = self._asset_dir(asset.asset_id) / "meta.json"
         meta_path.write_text(
@@ -87,6 +88,7 @@ class AssetStore:
         asset = GraphicAsset.from_dict(data)
         asset.source_file(self.assets_root)
         asset.preview_file(self.assets_root)
+        asset.export_files(self.assets_root)
         return asset
 
     def save_source_text(self, asset_id: str, source_text: str) -> GraphicAsset:

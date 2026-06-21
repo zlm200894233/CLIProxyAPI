@@ -40,11 +40,11 @@ def _build_drawio_document(title: str, nodes: list[dict[str, Any]], edges: list[
             },
         )
 
-    for edge in edges:
+    for index, edge in enumerate(edges, start=1):
         cell = ET.SubElement(
             root_cell,
             "mxCell",
-            id=f'{edge["source"]}-{edge["target"]}',
+            id=f'edge-{edge["source"]}-{edge["target"]}-{index}',
             value=str(edge.get("label", "")),
             style="endArrow=block;html=1;rounded=0;strokeColor=#64748b;",
             edge="1",

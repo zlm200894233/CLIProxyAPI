@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import re
 from typing import Any
 
 from graphics_mcp.adapters.diagram_spec import layout_nodes, route_edges
@@ -29,17 +30,45 @@ def _escape_mermaid_text(value: str) -> str:
     return value.translate(_MERMAID_ESCAPE_TABLE)
 
 
+def _mermaid_identifier_map(nodes: list[dict[str, object]]) -> dict[str, str]:
+    seen: dict[str, int] = {}
+    identifier_map: dict[str, str] = {}
+
+    for node in nodes:
+        original_id = str(node["id"])
+        if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", original_id):
+            safe_id = original_id
+        else:
+            base = re.sub(r"[^a-zA-Z0-9_]+", "_", original_id).strip("_") or "node"
+            if base[0].isdigit():
+                base = f"node_{base}"
+            safe_id = f"m_{base}"
+        occurrence = seen.get(safe_id, 0) + 1
+        seen[safe_id] = occurrence
+        if occurrence > 1:
+            safe_id = f"{safe_id}_{occurrence}"
+        identifier_map[original_id] = safe_id
+
+    return identifier_map
+
+
+
 def _build_mermaid_source(title: str, nodes: list[dict[str, object]], edges: list[dict[str, object]]) -> str:
+    identifier_map = _mermaid_identifier_map(nodes)
     lines = ["flowchart TD", f"  %% {html.escape(title, quote=True)}"]
     for node in nodes:
-        lines.append(f'  {node["id"]}["{_escape_mermaid_text(str(node["label"]))}"]')
+        lines.append(
+            f'  {identifier_map[str(node["id"])]}["{_escape_mermaid_text(str(node["label"]))}"]'
+        )
     for edge in edges:
+        source_id = identifier_map[str(edge["source"])]
+        target_id = identifier_map[str(edge["target"])]
         if edge.get("label"):
             lines.append(
-                f'  {edge["source"]} -->|{_escape_mermaid_text(str(edge["label"]))}| {edge["target"]}'
+                f'  {source_id} -->|{_escape_mermaid_text(str(edge["label"]))}| {target_id}'
             )
         else:
-            lines.append(f'  {edge["source"]} --> {edge["target"]}')
+            lines.append(f"  {source_id} --> {target_id}")
     return "\n".join(lines) + "\n"
 
 
