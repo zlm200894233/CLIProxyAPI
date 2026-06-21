@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import json
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -38,6 +39,34 @@ def test_generate_excalidraw_asset_writes_valid_document_and_preview(tmp_path, m
     assert document["appState"]["viewBackgroundColor"] == "#f8fafc"
     assert preview.exists()
     assert "Request &lt;Flow&gt; &amp; &quot;Check&quot;" in preview.read_text(encoding="utf-8")
+
+
+def test_generate_excalidraw_asset_uses_deterministic_seeds(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+    monkeypatch.setattr(builtins, "hash", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("hash() must not be used")))
+
+    first = generate_excalidraw_asset(
+        name="request-flow",
+        title="Request Flow",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "CLIProxyAPI"},
+        ],
+        edges=[{"source": "client", "target": "proxy", "label": "HTTP"}],
+    )
+    second = generate_excalidraw_asset(
+        name="request-flow-copy",
+        title="Request Flow",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "CLIProxyAPI"},
+        ],
+        edges=[{"source": "client", "target": "proxy", "label": "HTTP"}],
+    )
+
+    first_source = (get_settings().assets_root / first.asset_id / first.source_path).read_text(encoding="utf-8")
+    second_source = (get_settings().assets_root / second.asset_id / second.source_path).read_text(encoding="utf-8")
+    assert first_source == second_source
 
 
 def test_edit_excalidraw_asset_updates_existing_document_in_place(tmp_path, monkeypatch):
@@ -88,11 +117,15 @@ def test_generate_drawio_asset_writes_valid_xml_and_preview(tmp_path, monkeypatc
     preview = get_settings().assets_root / asset.asset_id / asset.preview_path
     xml = source.read_text(encoding="utf-8")
     root = ET.fromstring(xml)
+    edge_geometry = root.find(".//mxCell[@edge='1']/mxGeometry")
 
     assert asset.kind == "drawio"
     assert asset.source_format == "drawio"
     assert root.tag == "mxfile"
     assert root.find("diagram") is not None
+    assert edge_geometry is not None
+    assert edge_geometry.find("Array") is not None
+    assert edge_geometry.find("mxPoint") is None
     assert 'as="geometry"' in xml
     assert 'as_=' not in xml
     assert preview.exists()

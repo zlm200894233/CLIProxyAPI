@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from html import escape as escape_xml
 from typing import Any
@@ -9,6 +10,11 @@ from graphics_mcp.asset_store import AssetStore
 from graphics_mcp.config import get_settings
 from graphics_mcp.models import GraphicAsset
 from graphics_mcp.preview_svg import build_diagram_preview_svg, render_preview
+
+
+def _stable_seed(*parts: Any) -> int:
+    digest = hashlib.sha256("|".join(map(str, parts)).encode("utf-8")).hexdigest()
+    return int(digest[:8], 16)
 
 
 def _build_excalidraw_elements(nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -25,7 +31,7 @@ def _build_excalidraw_elements(nodes: list[dict[str, Any]], edges: list[dict[str
                 "backgroundColor": "#ffffff",
                 "strokeColor": "#2563eb",
                 "roughness": 0,
-                "seed": abs(hash((node["id"], "rect"))) % (2**31),
+                "seed": _stable_seed(node["id"], "rect"),
             }
         )
         elements.append(
@@ -41,7 +47,7 @@ def _build_excalidraw_elements(nodes: list[dict[str, Any]], edges: list[dict[str
                 "strokeColor": "#0f172a",
                 "backgroundColor": "transparent",
                 "roughness": 0,
-                "seed": abs(hash((node["id"], "text"))) % (2**31),
+                "seed": _stable_seed(node["id"], "text"),
             }
         )
 
@@ -62,7 +68,7 @@ def _build_excalidraw_elements(nodes: list[dict[str, Any]], edges: list[dict[str
             "strokeColor": "#64748b",
             "backgroundColor": "#64748b",
             "roughness": 0,
-            "seed": abs(hash((edge["source"], edge["target"], "arrow"))) % (2**31),
+            "seed": _stable_seed(edge["source"], edge["target"], "arrow"),
         }
         if label:
             connector["label"] = {
