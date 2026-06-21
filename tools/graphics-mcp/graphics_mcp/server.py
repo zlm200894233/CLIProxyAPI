@@ -1,9 +1,19 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from mcp.server import FastMCP
 
+from graphics_mcp.adapters.vector_svg import (
+    edit_svg_asset_source,
+    extract_svg_palette_for_asset,
+    generate_svg_icon_asset,
+    generate_svg_logo_asset,
+    normalize_svg_asset_dimensions,
+    optimize_svg_asset_source,
+    trace_raster_underlay_to_svg,
+)
 from graphics_mcp.asset_store import AssetStore
 from graphics_mcp.config import get_settings
 from graphics_mcp.models import GraphicAsset
@@ -19,12 +29,16 @@ def get_store() -> AssetStore:
 def _asset_payload(asset: GraphicAsset) -> dict[str, Any]:
     payload = asset.to_dict()
     assets_root = get_settings().assets_root
-    payload["source_path"] = (assets_root / asset.asset_id / payload["source_path"]).resolve().as_posix()
-    payload["preview_path"] = (assets_root / asset.asset_id / payload["preview_path"]).resolve().as_posix()
-    payload["exports"] = [
-        (assets_root / asset.asset_id / export_path).resolve().as_posix()
-        for export_path in payload.get("exports", [])
-    ]
+
+    def _absolute_path(stored_path: str) -> str:
+        path = Path(stored_path)
+        if path.is_absolute():
+            return path.resolve().as_posix()
+        return (assets_root / asset.asset_id / path).resolve().as_posix()
+
+    payload["source_path"] = _absolute_path(payload["source_path"])
+    payload["preview_path"] = _absolute_path(payload["preview_path"])
+    payload["exports"] = [_absolute_path(export_path) for export_path in payload.get("exports", [])]
     return payload
 
 
@@ -88,3 +102,68 @@ def validate_graphic_asset(asset_id: str) -> dict[str, Any]:
         "asset_id": asset.asset_id,
         **result,
     }
+
+
+@mcp.tool()
+def generate_svg_icon(
+    name: str,
+    label: str,
+    shape: str = "rounded-square",
+    primary_color: str = "#111827",
+    accent_color: str = "#60a5fa",
+) -> dict[str, Any]:
+    asset = generate_svg_icon_asset(
+        get_store(),
+        name=name,
+        label=label,
+        shape=shape,
+        primary_color=primary_color,
+        accent_color=accent_color,
+    )
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def generate_svg_logo(
+    name: str,
+    wordmark: str,
+    primary_color: str = "#111827",
+    accent_color: str = "#22c55e",
+) -> dict[str, Any]:
+    asset = generate_svg_logo_asset(
+        get_store(),
+        name=name,
+        wordmark=wordmark,
+        primary_color=primary_color,
+        accent_color=accent_color,
+    )
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def edit_svg_asset(asset_id: str, replacements: dict[str, str]) -> dict[str, Any]:
+    asset = edit_svg_asset_source(get_store(), asset_id=asset_id, replacements=replacements)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def normalize_svg_dimensions(asset_id: str, width: int = 256, height: int = 256) -> dict[str, Any]:
+    asset = normalize_svg_asset_dimensions(get_store(), asset_id=asset_id, width=width, height=height)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def extract_svg_palette(asset_id: str) -> list[str]:
+    return extract_svg_palette_for_asset(get_store(), asset_id=asset_id)
+
+
+@mcp.tool()
+def optimize_svg_asset(asset_id: str) -> dict[str, Any]:
+    asset = optimize_svg_asset_source(get_store(), asset_id=asset_id)
+    return asset.to_dict()
+
+
+@mcp.tool()
+def trace_raster_to_svg(name: str, image_path: str) -> dict[str, Any]:
+    asset = trace_raster_underlay_to_svg(get_store(), name=name, image_path=image_path)
+    return _asset_payload(asset)

@@ -1,0 +1,99 @@
+from pathlib import Path
+
+from graphics_mcp.server import (
+    edit_svg_asset,
+    extract_svg_palette,
+    generate_svg_icon,
+    generate_svg_logo,
+    normalize_svg_dimensions,
+    trace_raster_to_svg,
+)
+
+
+def test_generate_svg_icon_creates_editable_svg(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_svg_icon(
+        name="router-hub",
+        label="RH",
+        shape="rounded-square",
+        primary_color="#111827",
+        accent_color="#60a5fa",
+    )
+
+    source = Path(created["source_path"]).read_text(encoding="utf-8")
+    assert 'viewBox="0 0 256 256"' in source
+    assert "#111827" in source
+    assert ">RH<" in source
+
+
+def test_edit_svg_asset_recolors_existing_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_svg_logo(
+        name="cliproxy",
+        wordmark="CLIProxy",
+        primary_color="#111827",
+        accent_color="#22c55e",
+    )
+
+    updated = edit_svg_asset(
+        asset_id=created["asset_id"],
+        replacements={"#22c55e": "#ef4444"},
+    )
+
+    source = Path(updated["source_path"]).read_text(encoding="utf-8")
+    assert "#ef4444" in source
+    assert "#22c55e" not in source
+
+
+def test_extract_svg_palette_returns_unique_hex_colors(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_svg_icon(
+        name="palette-test",
+        label="PT",
+        shape="circle",
+        primary_color="#111827",
+        accent_color="#60a5fa",
+    )
+
+    palette = extract_svg_palette(created["asset_id"])
+    assert palette == ["#111827", "#60a5fa", "#ffffff"]
+
+
+def test_normalize_svg_dimensions_injects_size_if_missing(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_svg_icon(
+        name="normalize-test",
+        label="NT",
+        shape="circle",
+        primary_color="#111827",
+        accent_color="#60a5fa",
+    )
+
+    source_path = Path(created["source_path"])
+    source_path.write_text(
+        "<svg xmlns='http://www.w3.org/2000/svg'><circle cx='8' cy='8' r='8'/></svg>",
+        encoding="utf-8",
+    )
+
+    updated = normalize_svg_dimensions(created["asset_id"], width=128, height=128)
+    source = Path(updated["source_path"]).read_text(encoding="utf-8")
+    assert 'width="128"' in source
+    assert 'height="128"' in source
+    assert 'viewBox="0 0 128 128"' in source
+
+
+def test_trace_raster_to_svg_wraps_png_in_svg_image_tag(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    png_path = tmp_path / "seed.png"
+    png_path.write_bytes(b"\x89PNG\r\n\x1a\nseed")
+
+    created = trace_raster_to_svg(name="trace-seed", image_path=str(png_path))
+    source = Path(created["source_path"]).read_text(encoding="utf-8")
+
+    assert "data:image/png;base64," in source
+    assert "trace_mode" in source or created["metadata"]["trace_mode"] == "embedded-raster"

@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import base64
+import re
+from pathlib import Path
+from typing import Any
+
+from graphics_mcp.asset_store import AssetStore
+from graphics_mcp.models import GraphicAsset
+from graphics_mcp.preview_svg import render_preview
+
+
+def _safe_name(value: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", value.strip()).strip("-._")
+    return cleaned[:64] or "asset"
+
+
+def _save_svg_asset(
+    store: AssetStore,
+    *,
+    name: str,
+    svg: str,
+    design_intent: str,
+    metadata: dict[str, Any],
+) -> GraphicAsset:
+    asset = store.create_asset(name=name, kind="svg", source_format="svg")
+    asset.metadata.update({"design_intent": design_intent, **metadata})
+    source_path = asset.source_file(store.assets_root)
+    source_path.write_text(svg, encoding="utf-8")
+    store.save_asset(asset)
+    asset = store.load_asset(asset.asset_id)
+    render_preview(asset)
+    return store.load_asset(asset.asset_id)
+
+
+def _icon_background(shape: str, primary_color: str, accent_color: str) -> str:
+    if shape == "circle":
+        return (
+            f'<circle cx="128" cy="128" r="112" fill="{primary_color}" />'
+            f'<circle cx="128" cy="128" r="84" fill="{accent_color}" opacity="0.22" />'
+        )
+    return (
+        f'<rect x="24" y="24" width="208" height="208" rx="48" fill="{primary_color}" />'
+        f'<circle cx="176" cy="80" r="36" fill="{accent_color}" opacity="0.24" />'
+    )
+
+
+def generate_svg_icon_asset(
+    store: AssetStore,
+    *,
+    name: str,
+    label: str,
+    shape: str,
+    primary_color: str,
+    accent_color: str,
+) -> GraphicAsset:
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title>{name}</title>
+  {_icon_background(shape, primary_color, accent_color)}
+  <text x="128" y="148" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="84" font-weight="700" fill="#ffffff">{label}</text>
+</svg>'''
+    return _save_svg_asset(
+        store,
+        name=name,
+        svg=svg,
+        design_intent="icon",
+        metadata={
+            "shape": shape,
+            "primary_color": primary_color,
+            "accent_color": accent_color,
+        },
+    )
+
+
+def generate_svg_logo_asset(
+    store: AssetStore,
+    *,
+    name: str,
+    wordmark: str,
+    primary_color: str,
+    accent_color: str,
+) -> GraphicAsset:
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="512" height="192" viewBox="0 0 512 192" role="img" aria-labelledby="title">
+  <title>{name}</title>
+  <rect x="24" y="24" width="120" height="120" rx="28" fill="{primary_color}" />
+  <circle cx="84" cy="84" r="24" fill="{accent_color}" />
+  <rect x="176" y="52" width="288" height="18" rx="9" fill="{accent_color}" opacity="0.8" />
+  <text x="176" y="120" font-family="Inter, Arial, sans-serif" font-size="64" font-weight="700" fill="{primary_color}">{wordmark}</text>
+</svg>'''
+    return _save_svg_asset(
+        store,
+        name=name,
+        svg=svg,
+        design_intent="logo",
+        metadata={
+            "wordmark": wordmark,
+            "primary_color": primary_color,
+            "accent_color": accent_color,
+        },
+    )
+
+
+def edit_svg_asset_source(store: AssetStore, *, asset_id: str, replacements: dict[str, str]) -> GraphicAsset:
+    asset = store.load_asset(asset_id)
+    source_path = asset.source_file(store.assets_root)
+    source = source_path.read_text(encoding="utf-8")
+    for old, new in replacements.items():
+        source = source.replace(old, new)
+    source_path.write_text(source, encoding="utf-8")
+    store.save_asset(asset)
+    asset = store.load_asset(asset.asset_id)
+    render_preview(asset)
+    return store.load_asset(asset.asset_id)
+
+
+def optimize_svg_asset_source(store: AssetStore, *, asset_id: str) -> GraphicAsset:
+    asset = store.load_asset(asset_id)
+    source_path = asset.source_file(store.assets_root)
+    source = source_path.read_text(encoding="utf-8")
+    source = re.sub(r">\s+<", "><", source.strip())
+    source = re.sub(r"\s{2,}", " ", source)
+    source_path.write_text(source, encoding="utf-8")
+    store.save_asset(asset)
+    asset = store.load_asset(asset.asset_id)
+    render_preview(asset)
+    return store.load_asset(asset.asset_id)
+
+
+def _inject_svg_dimensions(source: str, width: int, height: int) -> str:
+    if "<svg" not in source:
+        return source
+
+    attrs: list[str] = []
+    if 'width=' not in source:
+        attrs.append(f'width="{width}"')
+    if 'height=' not in source:
+        attrs.append(f'height="{height}"')
+    if 'viewBox=' not in source:
+        attrs.append(f'viewBox="0 0 {width} {height}"')
+    if not attrs:
+        return source
+    return source.replace("<svg ", f"<svg {' '.join(attrs)} ", 1)
+
+
+def normalize_svg_asset_dimensions(
+    store: AssetStore,
+    *,
+    asset_id: str,
+    width: int,
+    height: int,
+) -> GraphicAsset:
+    asset = store.load_asset(asset_id)
+    source_path = asset.source_file(store.assets_root)
+    source = source_path.read_text(encoding="utf-8")
+    source = _inject_svg_dimensions(source, width, height)
+    source_path.write_text(source, encoding="utf-8")
+    store.save_asset(asset)
+    asset = store.load_asset(asset.asset_id)
+    render_preview(asset)
+    return store.load_asset(asset.asset_id)
+
+
+def extract_svg_palette_for_asset(store: AssetStore, *, asset_id: str) -> list[str]:
+    asset = store.load_asset(asset_id)
+    source_path = asset.source_file(store.assets_root)
+    source = source_path.read_text(encoding="utf-8")
+    colors = re.findall(r"#[0-9A-Fa-f]{6}", source)
+    palette: list[str] = []
+    for color in colors:
+        normalized = color.lower()
+        if normalized not in palette:
+            palette.append(normalized)
+    return palette
+
+
+def trace_raster_underlay_to_svg(store: AssetStore, *, name: str, image_path: str) -> GraphicAsset:
+    source_bytes = Path(image_path).read_bytes()
+    mime = "image/png" if image_path.lower().endswith(".png") else "image/jpeg"
+    encoded = base64.b64encode(source_bytes).decode("ascii")
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
+  <title>{name}</title>
+  <rect x="8" y="8" width="240" height="240" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+  <image href="data:{mime};base64,{encoded}" x="16" y="16" width="224" height="224" preserveAspectRatio="xMidYMid meet" />
+</svg>'''
+    return _save_svg_asset(
+        store,
+        name=name,
+        svg=svg,
+        design_intent="trace-underlay",
+        metadata={
+            "source_image": image_path,
+            "trace_mode": "embedded-raster",
+        },
+    )
