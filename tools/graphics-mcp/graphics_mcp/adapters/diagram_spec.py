@@ -31,9 +31,23 @@ def route_edges(
 ) -> list[dict[str, Any]]:
     node_index = {node["id"]: node for node in nodes}
     routed: list[dict[str, Any]] = []
-    for edge in edges:
-        source = node_index[edge["source"]]
-        target = node_index[edge["target"]]
+    for edge_index, edge in enumerate(edges):
+        source_id = edge.get("source")
+        if source_id is None:
+            raise ValueError(f"Invalid diagram edge #{edge_index}: missing source field")
+
+        target_id = edge.get("target")
+        if target_id is None:
+            raise ValueError(f"Invalid diagram edge #{edge_index}: missing target field")
+
+        source = node_index.get(source_id)
+        if source is None:
+            raise ValueError(f"Invalid diagram edge #{edge_index}: missing source node {source_id!r}")
+
+        target = node_index.get(target_id)
+        if target is None:
+            raise ValueError(f"Invalid diagram edge #{edge_index}: missing target node {target_id!r}")
+
         routed.append(
             {
                 **edge,

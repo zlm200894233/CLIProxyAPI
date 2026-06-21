@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from graphics_mcp.server import edit_mermaid_diagram, generate_mermaid_diagram, layout_diagram_nodes, route_diagram_edges
 
 
@@ -26,6 +28,22 @@ def test_route_diagram_edges_uses_laid_out_nodes():
     routed = route_diagram_edges(nodes, edges)
     assert routed[0]["points"][0]["x"] == 160
     assert routed[0]["points"][1]["x"] == 240
+
+
+@pytest.mark.parametrize(
+    ("edges", "message"),
+    [
+        ([{"target": "proxy"}], "missing source field"),
+        ([{"source": "client"}], "missing target field"),
+        ([{"source": "missing", "target": "proxy"}], "missing source node 'missing'"),
+        ([{"source": "client", "target": "missing"}], "missing target node 'missing'"),
+    ],
+)
+def test_route_diagram_edges_rejects_invalid_edges(edges, message):
+    nodes = [{"id": "client", "label": "Client", "x": 80, "y": 80}, {"id": "proxy", "label": "CLIProxyAPI", "x": 320, "y": 80}]
+
+    with pytest.raises(ValueError, match=message):
+        route_diagram_edges(nodes, edges)
 
 
 def test_generate_mermaid_diagram_escapes_text_and_preview_svg(tmp_path, monkeypatch):
@@ -57,6 +75,27 @@ def test_generate_mermaid_diagram_escapes_text_and_preview_svg(tmp_path, monkeyp
     assert 'Client [A] &amp; B' in preview
 
 
+@pytest.mark.parametrize(
+    ("edges", "message"),
+    [
+        ([{"target": "proxy"}], "missing source field"),
+        ([{"source": "client"}], "missing target field"),
+        ([{"source": "missing", "target": "proxy"}], "missing source node 'missing'"),
+        ([{"source": "client", "target": "missing"}], "missing target node 'missing'"),
+    ],
+)
+def test_generate_mermaid_diagram_rejects_invalid_edges(tmp_path, monkeypatch, edges, message):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    with pytest.raises(ValueError, match=message):
+        generate_mermaid_diagram(
+            name="request-flow",
+            title="Request Flow",
+            nodes=[{"id": "client", "label": "Client"}, {"id": "proxy", "label": "CLIProxyAPI"}],
+            edges=edges,
+        )
+
+
 def test_edit_mermaid_diagram_updates_asset_in_place_and_accepts_empty_values(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -86,3 +125,26 @@ def test_edit_mermaid_diagram_updates_asset_in_place_and_accepts_empty_values(tm
     source = Path(edited["source_path"]).read_text(encoding="utf-8")
     assert source.startswith("flowchart TD\n  %% \n")
     assert 'client[' not in source
+
+
+@pytest.mark.parametrize(
+    ("edges", "message"),
+    [
+        ([{"target": "proxy"}], "missing source field"),
+        ([{"source": "client"}], "missing target field"),
+        ([{"source": "missing", "target": "proxy"}], "missing source node 'missing'"),
+        ([{"source": "client", "target": "missing"}], "missing target node 'missing'"),
+    ],
+)
+def test_edit_mermaid_diagram_rejects_invalid_edges(tmp_path, monkeypatch, edges, message):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_mermaid_diagram(
+        name="request-flow",
+        title="Original",
+        nodes=[{"id": "client", "label": "Client"}, {"id": "proxy", "label": "CLIProxyAPI"}],
+        edges=[{"source": "client", "target": "proxy"}],
+    )
+
+    with pytest.raises(ValueError, match=message):
+        edit_mermaid_diagram(asset_id=created["asset_id"], edges=edges)
