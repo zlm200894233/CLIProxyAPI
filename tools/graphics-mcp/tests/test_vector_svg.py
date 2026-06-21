@@ -98,7 +98,7 @@ def test_normalize_svg_dimensions_injects_size_if_missing(tmp_path, monkeypatch)
 
     source_path = Path(created["source_path"])
     source_path.write_text(
-        "<svg xmlns='http://www.w3.org/2000/svg'><circle cx='8' cy='8' r='8'/></svg>",
+        "<svg xmlns='http://www.w3.org/2000/svg'><rect x='0' y='0' width='16' height='16'/></svg>",
         encoding="utf-8",
     )
 

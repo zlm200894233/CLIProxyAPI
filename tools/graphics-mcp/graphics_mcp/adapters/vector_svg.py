@@ -128,19 +128,22 @@ def optimize_svg_asset_source(store: AssetStore, *, asset_id: str) -> GraphicAss
 
 
 def _inject_svg_dimensions(source: str, width: int, height: int) -> str:
-    if "<svg" not in source:
+    match = re.search(r"<svg\b[^>]*>", source, re.IGNORECASE)
+    if not match:
         return source
 
+    svg_tag = match.group(0)
     attrs: list[str] = []
-    if 'width=' not in source:
+    if 'width=' not in svg_tag:
         attrs.append(f'width="{width}"')
-    if 'height=' not in source:
+    if 'height=' not in svg_tag:
         attrs.append(f'height="{height}"')
-    if 'viewBox=' not in source:
+    if 'viewBox=' not in svg_tag:
         attrs.append(f'viewBox="0 0 {width} {height}"')
     if not attrs:
         return source
-    return source.replace("<svg ", f"<svg {' '.join(attrs)} ", 1)
+    injected_tag = svg_tag[:-1] + (" " if svg_tag[-1] != " " else "") + " ".join(attrs) + ">"
+    return source[:match.start()] + injected_tag + source[match.end():]
 
 
 def normalize_svg_asset_dimensions(
