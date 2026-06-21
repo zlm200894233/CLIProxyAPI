@@ -10,6 +10,40 @@ from graphics_mcp.config import get_settings
 from graphics_mcp.models import GraphicAsset
 
 
+def build_diagram_preview_svg(title: str, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> str:
+    width = max((node["x"] for node in nodes), default=80) + 220
+    height = max((node["y"] for node in nodes), default=80) + 140
+    edge_paths: list[str] = []
+    for edge in edges:
+        start = edge["points"][0]
+        end = edge["points"][1]
+        edge_paths.append(
+            f'<path d="M {start["x"]} {start["y"]} L {end["x"]} {end["y"]}" stroke="#64748b" stroke-width="3" fill="none" />'
+        )
+        if edge.get("label"):
+            label_x = (start["x"] + end["x"]) // 2
+            label_y = (start["y"] + end["y"]) // 2 - 8
+            edge_paths.append(
+                f'<text x="{label_x}" y="{label_y}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="14" fill="#334155">{edge["label"]}</text>'
+            )
+
+    node_boxes = []
+    for node in nodes:
+        node_boxes.append(
+            f'<rect x="{node["x"]}" y="{node["y"]}" width="160" height="56" rx="14" fill="#ffffff" stroke="#2563eb" stroke-width="2" />'
+        )
+        node_boxes.append(
+            f'<text x="{node["x"] + 80}" y="{node["y"] + 34}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="600" fill="#0f172a">{node["label"]}</text>'
+        )
+
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title">
+  <title>{title}</title>
+  <rect x="0" y="0" width="{width}" height="{height}" fill="#f8fafc" />
+  {"".join(edge_paths)}
+  {"".join(node_boxes)}
+</svg>'''
+
+
 def _safe_name(value: str) -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", value.strip()).strip("-._")
     return cleaned[:64] or "asset"

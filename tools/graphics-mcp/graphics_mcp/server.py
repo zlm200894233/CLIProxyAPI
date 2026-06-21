@@ -5,6 +5,8 @@ from typing import Any
 
 from mcp.server import FastMCP
 
+from graphics_mcp.adapters.diagram_mermaid import edit_mermaid_asset, generate_mermaid_asset
+from graphics_mcp.adapters.diagram_spec import layout_nodes, route_edges
 from graphics_mcp.adapters.vector_svg import (
     edit_svg_asset_source,
     extract_svg_palette_for_asset,
@@ -166,4 +168,44 @@ def optimize_svg_asset(asset_id: str) -> dict[str, Any]:
 @mcp.tool()
 def trace_raster_to_svg(name: str, image_path: str) -> dict[str, Any]:
     asset = trace_raster_underlay_to_svg(get_store(), name=name, image_path=image_path)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def layout_diagram_nodes(
+    nodes: list[dict[str, Any]],
+    columns: int = 2,
+    cell_width: int = 240,
+    cell_height: int = 140,
+) -> list[dict[str, Any]]:
+    return layout_nodes(nodes, columns=columns, cell_width=cell_width, cell_height=cell_height)
+
+
+@mcp.tool()
+def route_diagram_edges(
+    nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    return route_edges(nodes, edges)
+
+
+@mcp.tool()
+def generate_mermaid_diagram(
+    name: str,
+    title: str,
+    nodes: list[dict[str, Any]],
+    edges: list[dict[str, Any]],
+) -> dict[str, Any]:
+    asset = generate_mermaid_asset(get_store(), name=name, title=title, nodes=nodes, edges=edges)
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def edit_mermaid_diagram(
+    asset_id: str,
+    title: str | None = None,
+    nodes: list[dict[str, Any]] | None = None,
+    edges: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    asset = edit_mermaid_asset(get_store(), asset_id=asset_id, title=title, nodes=nodes, edges=edges)
     return _asset_payload(asset)
