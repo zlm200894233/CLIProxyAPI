@@ -31,11 +31,13 @@ def _build_drawio_document(title: str, nodes: list[dict[str, Any]], edges: list[
         ET.SubElement(
             cell,
             "mxGeometry",
-            x=str(node["x"]),
-            y=str(node["y"]),
-            width="160",
-            height="56",
-            as_="geometry",
+            attrib={
+                "x": str(node["x"]),
+                "y": str(node["y"]),
+                "width": "160",
+                "height": "56",
+                "as": "geometry",
+            },
         )
 
     for edge in edges:
@@ -50,9 +52,9 @@ def _build_drawio_document(title: str, nodes: list[dict[str, Any]], edges: list[
             source=edge["source"],
             target=edge["target"],
         )
-        geometry = ET.SubElement(cell, "mxGeometry", relative="1", as_="geometry")
+        geometry = ET.SubElement(cell, "mxGeometry", attrib={"relative": "1", "as": "geometry"})
         for point in edge["points"]:
-            ET.SubElement(geometry, "mxPoint", x=str(point["x"]), y=str(point["y"]), as_="point")
+            ET.SubElement(geometry, "mxPoint", attrib={"x": str(point["x"]), "y": str(point["y"]), "as": "point"})
 
     return ET.tostring(root, encoding="unicode")
 

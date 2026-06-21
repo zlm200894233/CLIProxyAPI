@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 from graphics_mcp.adapters.diagram_drawio import edit_drawio_asset, generate_drawio_asset
 from graphics_mcp.adapters.diagram_excalidraw import edit_excalidraw_asset, generate_excalidraw_asset
 from graphics_mcp.config import get_settings
+from graphics_mcp.server import search_diagram_shapes
 
 
 def test_generate_excalidraw_asset_writes_valid_document_and_preview(tmp_path, monkeypatch):
@@ -92,6 +93,8 @@ def test_generate_drawio_asset_writes_valid_xml_and_preview(tmp_path, monkeypatc
     assert asset.source_format == "drawio"
     assert root.tag == "mxfile"
     assert root.find("diagram") is not None
+    assert 'as="geometry"' in xml
+    assert 'as_=' not in xml
     assert preview.exists()
     assert "Request &lt;Flow&gt; &amp; &quot;Check&quot;" in preview.read_text(encoding="utf-8")
 
@@ -112,7 +115,7 @@ def test_edit_drawio_asset_updates_existing_document_in_place(tmp_path, monkeypa
     edited = edit_drawio_asset(
         asset_id=created.asset_id,
         title="",
-        nodes=[],
+        nodes=[{"id": "client", "label": "Client"}],
         edges=[],
     )
 
@@ -121,3 +124,17 @@ def test_edit_drawio_asset_updates_existing_document_in_place(tmp_path, monkeypa
     assert edited.lineage == created.lineage
     assert "Original" not in xml
     assert "<diagram name=\"\"" in xml
+    assert 'as="geometry"' in xml
+    assert 'as_=' not in xml
+
+
+def test_search_diagram_shapes_finds_matching_shapes():
+    shapes = [
+        {"id": "client", "label": "Client", "kind": "actor"},
+        {"id": "proxy", "label": "CLIProxyAPI", "kind": "service"},
+        {"id": "model", "label": "Model", "kind": "service"},
+    ]
+
+    matches = search_diagram_shapes(shapes=shapes, query="proxy", limit=5)
+
+    assert matches == [shapes[1]]

@@ -192,6 +192,34 @@ def route_diagram_edges(
 
 
 @mcp.tool()
+def search_diagram_shapes(
+    shapes: list[dict[str, Any]],
+    query: str,
+    limit: int = 10,
+) -> list[dict[str, Any]]:
+    needle = query.strip().lower()
+    if not needle:
+        return []
+
+    def _haystack(value: Any) -> str:
+        if isinstance(value, dict):
+            return " ".join(_haystack(item) for item in value.values())
+        if isinstance(value, list):
+            return " ".join(_haystack(item) for item in value)
+        if value is None:
+            return ""
+        return str(value)
+
+    matches: list[dict[str, Any]] = []
+    for shape in shapes:
+        if needle in _haystack(shape).lower():
+            matches.append(shape)
+            if len(matches) >= limit:
+                break
+    return matches
+
+
+@mcp.tool()
 def generate_mermaid_diagram(
     name: str,
     title: str,
