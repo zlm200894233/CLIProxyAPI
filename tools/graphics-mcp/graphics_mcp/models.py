@@ -3,6 +3,28 @@ from pathlib import Path
 from typing import Any
 
 
+def resolve_asset_subpath(
+    assets_root: Path,
+    asset_id: str,
+    stored_path: str,
+    expected_root: str,
+) -> Path:
+    path = Path(stored_path)
+    if path.is_absolute():
+        raise ValueError(f"Stored asset paths must be relative: {stored_path}")
+    if not path.parts:
+        raise ValueError("Stored asset paths must not be empty")
+    if path.parts[0] != expected_root:
+        raise ValueError(
+            f"Stored asset path must stay inside '{expected_root}/': {stored_path}"
+        )
+    if any(part in {".", ".."} for part in path.parts):
+        raise ValueError(
+            f"Stored asset path must not contain traversal segments: {stored_path}"
+        )
+    return assets_root / asset_id / path
+
+
 @dataclass
 class DiagramNode:
     id: str
@@ -72,13 +94,17 @@ class GraphicAsset:
         )
 
     def source_file(self, assets_root: Path) -> Path:
-        return self._resolve_asset_path(assets_root, self.source_path)
+        return resolve_asset_subpath(
+            assets_root,
+            self.asset_id,
+            self.source_path,
+            expected_root="source",
+        )
 
     def preview_file(self, assets_root: Path) -> Path:
-        return self._resolve_asset_path(assets_root, self.preview_path)
-
-    def _resolve_asset_path(self, assets_root: Path, stored_path: str) -> Path:
-        path = Path(stored_path)
-        if path.is_absolute():
-            return path
-        return assets_root / self.asset_id / path
+        return resolve_asset_subpath(
+            assets_root,
+            self.asset_id,
+            self.preview_path,
+            expected_root="preview",
+        )

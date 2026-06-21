@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from graphics_mcp.models import GraphicAsset
+from graphics_mcp.models import GraphicAsset, resolve_asset_subpath
 
 
 def _slugify(value: str) -> str:
@@ -25,11 +25,19 @@ class AssetStore:
     def _asset_dir(self, asset_id: str) -> Path:
         return self.assets_root / asset_id
 
-    def _resolve_asset_path(self, asset_id: str, stored_path: str) -> Path:
-        path = Path(stored_path)
-        if path.is_absolute():
-            return path
-        return self._asset_dir(asset_id) / path
+    def _resolve_asset_path(
+        self,
+        asset_id: str,
+        stored_path: str,
+        *,
+        expected_root: str,
+    ) -> Path:
+        return resolve_asset_subpath(
+            self.assets_root,
+            asset_id,
+            stored_path,
+            expected_root=expected_root,
+        )
 
     def create_asset(self, name: str, kind: str, source_format: str) -> GraphicAsset:
         asset_id = f"{_slugify(name)}-{uuid4().hex[:8]}"
@@ -63,6 +71,8 @@ class AssetStore:
         return asset
 
     def save_asset(self, asset: GraphicAsset) -> GraphicAsset:
+        asset.source_file(self.assets_root)
+        asset.preview_file(self.assets_root)
         asset.metadata["updated_at"] = _now()
         meta_path = self._asset_dir(asset.asset_id) / "meta.json"
         meta_path.write_text(
@@ -74,11 +84,18 @@ class AssetStore:
     def load_asset(self, asset_id: str) -> GraphicAsset:
         meta_path = self._asset_dir(asset_id) / "meta.json"
         data = json.loads(meta_path.read_text(encoding="utf-8"))
-        return GraphicAsset.from_dict(data)
+        asset = GraphicAsset.from_dict(data)
+        asset.source_file(self.assets_root)
+        asset.preview_file(self.assets_root)
+        return asset
 
     def save_source_text(self, asset_id: str, source_text: str) -> GraphicAsset:
         asset = self.load_asset(asset_id)
-        source_path = self._resolve_asset_path(asset.asset_id, asset.source_path)
+        source_path = self._resolve_asset_path(
+            asset.asset_id,
+            asset.source_path,
+            expected_root="source",
+        )
         source_path.write_text(source_text, encoding="utf-8")
         self._snapshot_history(asset, source_text)
         return self.save_asset(asset)
@@ -88,8 +105,7 @@ class AssetStore:
             return []
         assets: list[GraphicAsset] = []
         for meta_path in sorted(self.assets_root.glob("*/meta.json")):
-            data = json.loads(meta_path.read_text(encoding="utf-8"))
-            assets.append(GraphicAsset.from_dict(data))
+            assets.append(self.load_asset(meta_path.parent.name))
         return assets
 
     def _snapshot_history(self, asset: GraphicAsset, source_text: str) -> None:

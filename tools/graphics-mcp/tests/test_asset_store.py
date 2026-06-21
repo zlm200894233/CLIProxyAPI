@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
+
+import pytest
 
 from graphics_mcp import asset_store as asset_store_module
 from graphics_mcp.asset_store import AssetStore
@@ -76,3 +79,46 @@ def test_load_asset_uses_store_root_after_assets_directory_moves(tmp_path):
     source_path = moved_assets_root / asset.asset_id / "source" / "main.mmd"
     assert source_path.read_text(encoding="utf-8") == "after move"
     assert [loaded.asset_id for loaded in moved_store.list_assets()] == [asset.asset_id]
+
+
+@pytest.mark.parametrize(
+    ("field_name", "stored_path"),
+    [
+        ("source_path", "../outside.txt"),
+        ("source_path", "source/../../meta.json"),
+        ("preview_path", "preview/../source/main.mmd"),
+    ],
+)
+def test_load_asset_rejects_traversal_paths_from_meta_json(tmp_path, field_name, stored_path):
+    store = AssetStore(tmp_path / "assets")
+    asset = store.create_asset(
+        name="router-diagram",
+        kind="mermaid",
+        source_format="mmd",
+    )
+
+    meta_path = tmp_path / "assets" / asset.asset_id / "meta.json"
+    data = json.loads(meta_path.read_text(encoding="utf-8"))
+    data[field_name] = stored_path
+    meta_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Stored asset path"):
+        store.load_asset(asset.asset_id)
+
+
+@pytest.mark.parametrize("stored_path", ["../outside.txt", "source/../../meta.json"])
+def test_save_source_text_rejects_traversal_source_paths(tmp_path, stored_path):
+    store = AssetStore(tmp_path / "assets")
+    asset = store.create_asset(
+        name="router-diagram",
+        kind="mermaid",
+        source_format="mmd",
+    )
+
+    meta_path = tmp_path / "assets" / asset.asset_id / "meta.json"
+    data = json.loads(meta_path.read_text(encoding="utf-8"))
+    data["source_path"] = stored_path
+    meta_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Stored asset path"):
+        store.save_source_text(asset.asset_id, "blocked")
