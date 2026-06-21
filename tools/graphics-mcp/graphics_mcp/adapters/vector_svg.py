@@ -26,10 +26,8 @@ def _save_svg_asset(
 ) -> GraphicAsset:
     asset = store.create_asset(name=name, kind="svg", source_format="svg")
     asset.metadata.update({"design_intent": design_intent, **metadata})
-    source_path = asset.source_file(store.assets_root)
-    source_path.write_text(svg, encoding="utf-8")
     store.save_asset(asset)
-    asset = store.load_asset(asset.asset_id)
+    asset = store.save_source_text(asset.asset_id, svg)
     render_preview(asset)
     return store.load_asset(asset.asset_id)
 
