@@ -6,7 +6,8 @@ from mcp.server import FastMCP
 
 from graphics_mcp.asset_store import AssetStore
 from graphics_mcp.config import get_settings
-from graphics_mcp.preview_svg import render_svg_preview, validate_svg_preview
+from graphics_mcp.models import GraphicAsset
+from graphics_mcp.preview_svg import export_asset, render_preview, validate_asset
 
 mcp = FastMCP("graphics-mcp")
 
@@ -15,7 +16,7 @@ def get_store() -> AssetStore:
     return AssetStore(get_settings().assets_root)
 
 
-def _asset_payload(asset: Any) -> dict[str, Any]:
+def _asset_payload(asset: GraphicAsset) -> dict[str, Any]:
     payload = asset.to_dict()
     assets_root = get_settings().assets_root
     payload["source_path"] = (assets_root / asset.asset_id / payload["source_path"]).resolve().as_posix()
@@ -25,10 +26,6 @@ def _asset_payload(asset: Any) -> dict[str, Any]:
         for export_path in payload.get("exports", [])
     ]
     return payload
-
-
-def _source_text(asset: Any) -> str:
-    return asset.source_file(get_settings().assets_root).read_text(encoding="utf-8")
 
 
 @mcp.tool()
@@ -58,42 +55,36 @@ def list_graphic_assets() -> list[dict[str, Any]]:
 def preview_graphic_asset(asset_id: str) -> dict[str, Any]:
     store = get_store()
     asset = store.load_asset(asset_id)
-    source_text = _source_text(asset)
-    preview_text = render_svg_preview(source_text) if asset.source_format == "svg" else source_text
-    preview_path = asset.preview_file(store.assets_root)
-    preview_path.write_text(preview_text, encoding="utf-8")
-    store.save_asset(asset)
-    return _asset_payload(asset)
+    preview_path = render_preview(asset)
+    return {
+        "asset_id": asset.asset_id,
+        "preview_path": str(preview_path),
+    }
 
 
 @mcp.tool()
-def export_graphic_asset(asset_id: str, export_format: str) -> dict[str, Any]:
+def export_graphic_asset(asset_id: str, format: str, output_name: str | None = None) -> dict[str, Any]:
     store = get_store()
     asset = store.load_asset(asset_id)
-    export_dir = store.assets_root / asset.asset_id / "export"
-    export_dir.mkdir(parents=True, exist_ok=True)
-    export_path = export_dir / f"main.{export_format}"
-    export_path.write_text(_source_text(asset), encoding="utf-8")
-    relative_export = f"export/main.{export_format}"
-    if relative_export not in asset.exports:
-        asset.exports.append(relative_export)
+    export_path = export_asset(asset, format=format, output_name=output_name)
+
+    relative_export_path = f"export/{export_path.name}"
+    if relative_export_path not in asset.exports:
+        asset.exports.append(relative_export_path)
     store.save_asset(asset)
-    return _asset_payload(asset)
+
+    return {
+        "asset_id": asset.asset_id,
+        "file_path": str(export_path),
+        "format": format,
+    }
 
 
 @mcp.tool()
 def validate_graphic_asset(asset_id: str) -> dict[str, Any]:
-    store = get_store()
-    asset = store.load_asset(asset_id)
-    source_text = _source_text(asset)
-    valid = True
-    if asset.source_format == "svg":
-        valid = validate_svg_preview(source_text)
-    elif not source_text.strip():
-        valid = False
+    asset = get_store().load_asset(asset_id)
+    result = validate_asset(asset)
     return {
         "asset_id": asset.asset_id,
-        "valid": valid,
-        "kind": asset.kind,
-        "source_format": asset.source_format,
+        **result,
     }
