@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from graphics_mcp.server import generate_mermaid_diagram, layout_diagram_nodes, route_diagram_edges
+from graphics_mcp.server import edit_mermaid_diagram, generate_mermaid_diagram, layout_diagram_nodes, route_diagram_edges
 
 
 def test_layout_diagram_nodes_assigns_grid_positions():
@@ -28,25 +28,61 @@ def test_route_diagram_edges_uses_laid_out_nodes():
     assert routed[0]["points"][1]["x"] == 240
 
 
-def test_generate_mermaid_diagram_writes_source_and_preview(tmp_path, monkeypatch):
+def test_generate_mermaid_diagram_escapes_text_and_preview_svg(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
     created = generate_mermaid_diagram(
         name="request-flow",
-        title="Request Flow",
+        title='Request <Flow> & "Check"',
         nodes=[
-            {"id": "client", "label": "Client"},
-            {"id": "proxy", "label": "CLIProxyAPI"},
-            {"id": "model", "label": "Model"},
+            {"id": "client", "label": 'Client [A] & B'},
+            {"id": "proxy", "label": 'CLIProxyAPI | gateway'},
+            {"id": "model", "label": 'Model > Engine'},
         ],
         edges=[
-            {"source": "client", "target": "proxy", "label": "HTTP"},
-            {"source": "proxy", "target": "model", "label": "Upstream"},
+            {"source": "client", "target": "proxy", "label": 'HTTP <-> HTTPS'},
+            {"source": "proxy", "target": "model", "label": 'Upstream | primary'},
         ],
     )
 
     source = Path(created["source_path"]).read_text(encoding="utf-8")
     preview = Path(created["preview_path"]).read_text(encoding="utf-8")
-    assert "flowchart TD" in source
-    assert "client[Client]" in source
-    assert "CLIProxyAPI" in preview
+    assert '%% Request &lt;Flow&gt; &amp; &quot;Check&quot;' in source
+    assert 'client["Client &#91;A&#93; &amp; B"]' in source
+    assert 'proxy["CLIProxyAPI &#124; gateway"]' in source
+    assert 'client -->|HTTP &lt;-&gt; HTTPS| proxy' in source
+    assert 'Upstream &#124; primary' in source
+    assert '&lt;Flow&gt;' in preview
+    assert 'Client [A] & B' not in preview
+    assert 'Client [A] &amp; B' in preview
+
+
+def test_edit_mermaid_diagram_updates_asset_in_place_and_accepts_empty_values(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_mermaid_diagram(
+        name="request-flow",
+        title="Original",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "CLIProxyAPI"},
+        ],
+        edges=[{"source": "client", "target": "proxy", "label": "HTTP"}],
+    )
+
+    edited = edit_mermaid_diagram(
+        asset_id=created["asset_id"],
+        title="",
+        nodes=[],
+        edges=[],
+    )
+
+    assert edited["asset_id"] == created["asset_id"]
+    assert edited["metadata"]["title"] == ""
+    assert edited["metadata"]["diagram_spec"]["nodes"] == []
+    assert edited["metadata"]["diagram_spec"]["edges"] == []
+    assert edited["lineage"] == created["lineage"]
+
+    source = Path(edited["source_path"]).read_text(encoding="utf-8")
+    assert source.startswith("flowchart TD\n  %% \n")
+    assert 'client[' not in source

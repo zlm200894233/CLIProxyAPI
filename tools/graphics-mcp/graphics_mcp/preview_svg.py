@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import xml.etree.ElementTree as ET
+from html import escape as escape_xml
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ def build_diagram_preview_svg(title: str, nodes: list[dict[str, Any]], edges: li
             label_x = (start["x"] + end["x"]) // 2
             label_y = (start["y"] + end["y"]) // 2 - 8
             edge_paths.append(
-                f'<text x="{label_x}" y="{label_y}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="14" fill="#334155">{edge["label"]}</text>'
+                f'<text x="{label_x}" y="{label_y}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="14" fill="#334155">{escape_xml(str(edge["label"]))}</text>'
             )
 
     node_boxes = []
@@ -33,11 +34,11 @@ def build_diagram_preview_svg(title: str, nodes: list[dict[str, Any]], edges: li
             f'<rect x="{node["x"]}" y="{node["y"]}" width="160" height="56" rx="14" fill="#ffffff" stroke="#2563eb" stroke-width="2" />'
         )
         node_boxes.append(
-            f'<text x="{node["x"] + 80}" y="{node["y"] + 34}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="600" fill="#0f172a">{node["label"]}</text>'
+            f'<text x="{node["x"] + 80}" y="{node["y"] + 34}" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="18" font-weight="600" fill="#0f172a">{escape_xml(str(node["label"]))}</text>'
         )
 
     return f'''<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-labelledby="title">
-  <title>{title}</title>
+  <title>{escape_xml(title)}</title>
   <rect x="0" y="0" width="{width}" height="{height}" fill="#f8fafc" />
   {"".join(edge_paths)}
   {"".join(node_boxes)}
