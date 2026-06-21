@@ -160,7 +160,7 @@ def extract_svg_palette(asset_id: str) -> list[str]:
 @mcp.tool()
 def optimize_svg_asset(asset_id: str) -> dict[str, Any]:
     asset = optimize_svg_asset_source(get_store(), asset_id=asset_id)
-    return asset.to_dict()
+    return _asset_payload(asset)
 
 
 @mcp.tool()

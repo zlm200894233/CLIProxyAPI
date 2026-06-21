@@ -6,6 +6,7 @@ from graphics_mcp.server import (
     generate_svg_icon,
     generate_svg_logo,
     normalize_svg_dimensions,
+    optimize_svg_asset,
     trace_raster_to_svg,
 )
 
@@ -14,8 +15,8 @@ def test_generate_svg_icon_creates_editable_svg(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
     created = generate_svg_icon(
-        name="router-hub",
-        label="RH",
+        name="router-hub & <core>",
+        label='R&H "core" <1>',
         shape="rounded-square",
         primary_color="#111827",
         accent_color="#60a5fa",
@@ -24,7 +25,29 @@ def test_generate_svg_icon_creates_editable_svg(tmp_path, monkeypatch):
     source = Path(created["source_path"]).read_text(encoding="utf-8")
     assert 'viewBox="0 0 256 256"' in source
     assert "#111827" in source
-    assert ">RH<" in source
+    assert "&amp;" in source
+    assert "&lt;core&gt;" in source
+    assert "R&amp;H &quot;core&quot; &lt;1&gt;" in source
+    assert "<core>" not in source
+    assert '"core"' not in source
+
+
+def test_optimize_svg_asset_returns_absolute_asset_payload(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_svg_logo(
+        name="cliproxy",
+        wordmark="CLIProxy",
+        primary_color="#111827",
+        accent_color="#22c55e",
+    )
+
+    optimized = optimize_svg_asset(asset_id=created["asset_id"])
+
+    assert Path(optimized["source_path"]).is_absolute()
+    assert Path(optimized["preview_path"]).is_absolute()
+    assert optimized["source_path"].endswith("source/main.svg")
+    assert optimized["preview_path"].endswith("preview/main.svg")
 
 
 def test_edit_svg_asset_recolors_existing_source(tmp_path, monkeypatch):

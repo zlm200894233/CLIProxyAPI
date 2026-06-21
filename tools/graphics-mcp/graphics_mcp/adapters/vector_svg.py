@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import re
+from html import escape as escape_xml
 from pathlib import Path
 from typing import Any
 
@@ -36,12 +37,12 @@ def _save_svg_asset(
 def _icon_background(shape: str, primary_color: str, accent_color: str) -> str:
     if shape == "circle":
         return (
-            f'<circle cx="128" cy="128" r="112" fill="{primary_color}" />'
-            f'<circle cx="128" cy="128" r="84" fill="{accent_color}" opacity="0.22" />'
+            f'<circle cx="128" cy="128" r="112" fill="{escape_xml(primary_color, quote=True)}" />'
+            f'<circle cx="128" cy="128" r="84" fill="{escape_xml(accent_color, quote=True)}" opacity="0.22" />'
         )
     return (
-        f'<rect x="24" y="24" width="208" height="208" rx="48" fill="{primary_color}" />'
-        f'<circle cx="176" cy="80" r="36" fill="{accent_color}" opacity="0.24" />'
+        f'<rect x="24" y="24" width="208" height="208" rx="48" fill="{escape_xml(primary_color, quote=True)}" />'
+        f'<circle cx="176" cy="80" r="36" fill="{escape_xml(accent_color, quote=True)}" opacity="0.24" />'
     )
 
 
@@ -55,9 +56,9 @@ def generate_svg_icon_asset(
     accent_color: str,
 ) -> GraphicAsset:
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
-  <title>{name}</title>
+  <title>{escape_xml(name)}</title>
   {_icon_background(shape, primary_color, accent_color)}
-  <text x="128" y="148" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="84" font-weight="700" fill="#ffffff">{label}</text>
+  <text x="128" y="148" text-anchor="middle" font-family="Inter, Arial, sans-serif" font-size="84" font-weight="700" fill="#ffffff">{escape_xml(label)}</text>
 </svg>'''
     return _save_svg_asset(
         store,
@@ -81,11 +82,11 @@ def generate_svg_logo_asset(
     accent_color: str,
 ) -> GraphicAsset:
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="512" height="192" viewBox="0 0 512 192" role="img" aria-labelledby="title">
-  <title>{name}</title>
-  <rect x="24" y="24" width="120" height="120" rx="28" fill="{primary_color}" />
-  <circle cx="84" cy="84" r="24" fill="{accent_color}" />
-  <rect x="176" y="52" width="288" height="18" rx="9" fill="{accent_color}" opacity="0.8" />
-  <text x="176" y="120" font-family="Inter, Arial, sans-serif" font-size="64" font-weight="700" fill="{primary_color}">{wordmark}</text>
+  <title>{escape_xml(name)}</title>
+  <rect x="24" y="24" width="120" height="120" rx="28" fill="{escape_xml(primary_color, quote=True)}" />
+  <circle cx="84" cy="84" r="24" fill="{escape_xml(accent_color, quote=True)}" />
+  <rect x="176" y="52" width="288" height="18" rx="9" fill="{escape_xml(accent_color, quote=True)}" opacity="0.8" />
+  <text x="176" y="120" font-family="Inter, Arial, sans-serif" font-size="64" font-weight="700" fill="{escape_xml(primary_color, quote=True)}">{escape_xml(wordmark)}</text>
 </svg>'''
     return _save_svg_asset(
         store,
@@ -178,7 +179,7 @@ def trace_raster_underlay_to_svg(store: AssetStore, *, name: str, image_path: st
     mime = "image/png" if image_path.lower().endswith(".png") else "image/jpeg"
     encoded = base64.b64encode(source_bytes).decode("ascii")
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
-  <title>{name}</title>
+  <title>{escape_xml(name)}</title>
   <rect x="8" y="8" width="240" height="240" rx="18" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
   <image href="data:{mime};base64,{encoded}" x="16" y="16" width="224" height="224" preserveAspectRatio="xMidYMid meet" />
 </svg>'''
