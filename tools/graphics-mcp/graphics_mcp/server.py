@@ -13,6 +13,7 @@ from graphics_mcp.adapters.vector_svg import (
     edit_svg_asset_source,
     extract_svg_palette_for_asset,
     generate_svg_icon_asset,
+    generate_svg_illustration_asset,
     generate_svg_logo_asset,
     normalize_svg_asset_dimensions,
     optimize_svg_asset_source,
@@ -138,6 +139,25 @@ def generate_svg_logo(
         get_store(),
         name=name,
         wordmark=wordmark,
+        primary_color=primary_color,
+        accent_color=accent_color,
+    )
+    return _asset_payload(asset)
+
+
+@mcp.tool()
+def generate_svg_illustration(
+    name: str,
+    title: str,
+    subtitle: str = "",
+    primary_color: str = "#111827",
+    accent_color: str = "#60a5fa",
+) -> dict[str, Any]:
+    asset = generate_svg_illustration_asset(
+        get_store(),
+        name=name,
+        title=title,
+        subtitle=subtitle,
         primary_color=primary_color,
         accent_color=accent_color,
     )

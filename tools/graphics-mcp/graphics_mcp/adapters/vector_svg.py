@@ -99,6 +99,48 @@ def generate_svg_logo_asset(
     )
 
 
+def generate_svg_illustration_asset(
+    store: AssetStore,
+    *,
+    name: str,
+    title: str,
+    subtitle: str = "",
+    primary_color: str = "#111827",
+    accent_color: str = "#60a5fa",
+) -> GraphicAsset:
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540" role="img" aria-labelledby="title desc">
+  <title>{escape_xml(title)}</title>
+  <desc>{escape_xml(subtitle or title)}</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="{escape_xml(primary_color, quote=True)}" />
+      <stop offset="100%" stop-color="{escape_xml(accent_color, quote=True)}" />
+    </linearGradient>
+  </defs>
+  <rect width="960" height="540" rx="48" fill="url(#bg)" />
+  <circle cx="168" cy="140" r="72" fill="#ffffff" opacity="0.14" />
+  <circle cx="800" cy="128" r="108" fill="#ffffff" opacity="0.08" />
+  <path d="M140 392 C252 292, 370 266, 480 316 C590 366, 714 362, 820 260" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" />
+  <rect x="120" y="340" width="220" height="104" rx="28" fill="#ffffff" opacity="0.18" />
+  <rect x="396" y="232" width="220" height="212" rx="36" fill="#ffffff" opacity="0.2" />
+  <rect x="682" y="304" width="160" height="120" rx="24" fill="#ffffff" opacity="0.16" />
+  <text x="120" y="106" font-family="Inter, Arial, sans-serif" font-size="58" font-weight="700" fill="#ffffff">{escape_xml(title)}</text>
+  <text x="120" y="160" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="500" fill="#ffffff" opacity="0.88">{escape_xml(subtitle)}</text>
+</svg>'''
+    return _save_svg_asset(
+        store,
+        name=name,
+        svg=svg,
+        design_intent="illustration",
+        metadata={
+            "title": title,
+            "subtitle": subtitle,
+            "primary_color": primary_color,
+            "accent_color": accent_color,
+        },
+    )
+
+
 def edit_svg_asset_source(store: AssetStore, *, asset_id: str, replacements: dict[str, str]) -> GraphicAsset:
     asset = store.load_asset(asset_id)
     source_path = asset.source_file(store.assets_root)

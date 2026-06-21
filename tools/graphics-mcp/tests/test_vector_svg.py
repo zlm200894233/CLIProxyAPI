@@ -4,6 +4,7 @@ from graphics_mcp.server import (
     edit_svg_asset,
     extract_svg_palette,
     generate_svg_icon,
+    generate_svg_illustration,
     generate_svg_logo,
     normalize_svg_dimensions,
     optimize_svg_asset,
@@ -48,6 +49,33 @@ def test_optimize_svg_asset_returns_absolute_asset_payload(tmp_path, monkeypatch
     assert Path(optimized["preview_path"]).is_absolute()
     assert optimized["source_path"].endswith("source/main.svg")
     assert optimized["preview_path"].endswith("preview/main.svg")
+
+
+def test_generate_svg_illustration_creates_previewable_svg(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_svg_illustration(
+        name="product-storyboard",
+        title='Product Storyboard & <Launch>',
+        subtitle='Flow "A" <B>',
+        primary_color="#0f172a",
+        accent_color="#38bdf8",
+    )
+
+    source_path = Path(created["source_path"])
+    preview_path = Path(created["preview_path"])
+    source = source_path.read_text(encoding="utf-8")
+
+    assert created["metadata"]["design_intent"] == "illustration"
+    assert Path(created["source_path"]).is_absolute()
+    assert Path(created["preview_path"]).is_absolute()
+    assert preview_path.exists()
+    assert 'width="960"' in source
+    assert 'height="540"' in source
+    assert 'viewBox="0 0 960 540"' in source
+    assert "Product Storyboard &amp; &lt;Launch&gt;" in source
+    assert "Flow &quot;A&quot; &lt;B&gt;" in source
+    assert "<Launch>" not in source
 
 
 def test_edit_svg_asset_recolors_existing_source(tmp_path, monkeypatch):
