@@ -227,3 +227,16 @@ def test_trace_raster_to_svg_wraps_png_in_svg_image_tag(tmp_path, monkeypatch):
 
     assert "data:image/png;base64," in source
     assert "trace_mode" in source or created["metadata"]["trace_mode"] == "embedded-raster"
+
+
+
+def test_trace_raster_to_svg_wraps_webp_in_svg_image_tag(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    webp_path = tmp_path / "seed.webp"
+    webp_path.write_bytes(b"RIFFseedWEBPVP8 ")
+
+    created = trace_raster_to_svg(name="trace-seed", image_path=str(webp_path))
+    source = Path(created["source_path"]).read_text(encoding="utf-8")
+
+    assert "data:image/webp;base64," in source

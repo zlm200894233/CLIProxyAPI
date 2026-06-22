@@ -45,9 +45,9 @@ def build_diagram_preview_svg(title: str, nodes: list[dict[str, Any]], edges: li
 </svg>'''
 
 
-def _safe_name(value: str) -> str:
+def _safe_name(value: str, fallback: str = "asset") -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", value.strip()).strip("-._")
-    return cleaned[:64] or "asset"
+    return cleaned[:64] or fallback
 
 
 def render_preview(asset: GraphicAsset) -> Path:
@@ -117,8 +117,12 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
         except json.JSONDecodeError as exc:
             errors.append(f"Excalidraw JSON parse error: {exc}")
         else:
-            if payload.get("type") != "excalidraw":
+            if not isinstance(payload, dict):
+                errors.append("Excalidraw JSON must be an object")
+            elif payload.get("type") != "excalidraw":
                 errors.append("Excalidraw JSON missing type=excalidraw")
+            elif not isinstance(payload.get("elements"), list):
+                errors.append("Excalidraw JSON elements must be a list")
     elif asset.kind == "drawio":
         try:
             ET.fromstring(text)
@@ -126,6 +130,102 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
             errors.append(f"draw.io XML parse error: {exc}")
         if "<mxGraphModel" not in text:
             errors.append("draw.io XML missing mxGraphModel")
+    elif asset.kind == "ui-spec":
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as exc:
+            errors.append(f"UI spec JSON parse error: {exc}")
+        else:
+            if not isinstance(payload, dict):
+                errors.append("UI spec JSON must be an object")
+            else:
+                if "components" not in payload:
+                    errors.append("UI spec JSON missing components")
+                elif not isinstance(payload.get("components"), list):
+                    errors.append("UI spec JSON components must be a list")
+    elif asset.kind == "chart-spec":
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as exc:
+            errors.append(f"Chart spec JSON parse error: {exc}")
+        else:
+            if not isinstance(payload, dict):
+                errors.append("Chart spec JSON must be an object")
+            else:
+                if "chart_type" not in payload:
+                    errors.append("Chart spec JSON missing chart_type")
+                elif str(payload["chart_type"]).strip().lower() not in {"bar", "line", "scatter"}:
+                    errors.append("Chart spec JSON chart_type must be one of: bar, line, scatter")
+                if "x_label" not in payload:
+                    errors.append("Chart spec JSON missing x_label")
+                elif not isinstance(payload["x_label"], str):
+                    errors.append("Chart spec JSON x_label must be a string")
+                if "y_label" not in payload:
+                    errors.append("Chart spec JSON missing y_label")
+                elif not isinstance(payload["y_label"], str):
+                    errors.append("Chart spec JSON y_label must be a string")
+                if "series" not in payload:
+                    errors.append("Chart spec JSON missing series")
+                elif not isinstance(payload.get("series"), list):
+                    errors.append("Chart spec JSON series must be a list")
+                elif not payload["series"]:
+                    errors.append("Chart spec series must not be empty")
+                else:
+                    for series in payload["series"]:
+                        if not isinstance(series, dict):
+                            errors.append("Chart spec series entries must be objects")
+                            break
+                        if not isinstance(series.get("name"), str) or not series["name"].strip():
+                            errors.append("Chart spec series entries must include name")
+                            break
+                        if not isinstance(series.get("x"), list) or not isinstance(series.get("y"), list):
+                            errors.append("Chart spec series x/y values must be lists")
+                            break
+                        if not series["x"] or not series["y"]:
+                            errors.append("Chart spec series x/y values must not be empty")
+                            break
+                        if len(series["x"]) != len(series["y"]):
+                            errors.append("Chart spec series x/y values must have matching lengths")
+                            break
+                        if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in [*series["x"], *series["y"]]):
+                            errors.append("Chart spec series x/y values must be numeric")
+                            break
+    elif asset.kind == "figure":
+        try:
+            payload = json.loads(text)
+        except json.JSONDecodeError as exc:
+            errors.append(f"Figure JSON parse error: {exc}")
+        else:
+            if not isinstance(payload, dict):
+                errors.append("Figure JSON must be an object")
+            else:
+                if "panels" not in payload:
+                    errors.append("Figure JSON missing panels")
+                elif not isinstance(payload.get("panels"), list):
+                    errors.append("Figure JSON panels must be a list")
+                elif not payload["panels"]:
+                    errors.append("Figure JSON panels must not be empty")
+                else:
+                    for panel in payload["panels"]:
+                        if not isinstance(panel, dict):
+                            errors.append("Figure JSON panel entries must be objects")
+                            break
+                        if not panel.get("asset_id"):
+                            errors.append("Figure JSON panels must include asset_id")
+                            break
+                        if not isinstance(panel.get("asset_id"), str):
+                            errors.append("Figure JSON panel asset_id must be a string")
+                            break
+                        if not panel["asset_id"].strip():
+                            errors.append("Figure JSON panel asset_id must not be blank")
+                            break
+                        panel_asset_path = Path(panel["asset_id"])
+                        if len(panel_asset_path.parts) != 1 or panel["asset_id"] != panel_asset_path.name or panel_asset_path.parts[0] in {"", ".", ".."}:
+                            errors.append("Figure JSON panel asset_id must be a safe asset identifier")
+                            break
+                        if not (assets_root / panel["asset_id"] / "meta.json").exists():
+                            errors.append("Figure JSON panel asset_id must reference an existing asset")
+                            break
 
     return {
         "status": "pass" if not errors else "fail",

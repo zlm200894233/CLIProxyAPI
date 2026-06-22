@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from graphics_mcp.models import GraphicAsset, resolve_asset_subpath
+from graphics_mcp.models import GraphicAsset, resolve_asset_directory, resolve_asset_subpath
 
 
 def _slugify(value: str) -> str:
@@ -23,7 +23,7 @@ class AssetStore:
         self.assets_root = assets_root
 
     def _asset_dir(self, asset_id: str) -> Path:
-        return self.assets_root / asset_id
+        return resolve_asset_directory(self.assets_root, asset_id)
 
     def _resolve_asset_path(
         self,

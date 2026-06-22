@@ -33,7 +33,8 @@ def test_generate_excalidraw_asset_writes_valid_document_and_preview(tmp_path, m
     document = json.loads(source.read_text(encoding="utf-8"))
 
     assert asset.kind == "excalidraw"
-    assert asset.source_format == "excalidraw"
+    assert asset.source_format == "excalidraw.json"
+    assert asset.source_path.endswith("source/main.excalidraw.json")
     assert document["type"] == "excalidraw"
     assert document["elements"]
     assert document["appState"]["viewBackgroundColor"] == "#f8fafc"
@@ -94,6 +95,31 @@ def test_edit_excalidraw_asset_updates_existing_document_in_place(tmp_path, monk
     assert edited.lineage == created.lineage
     assert document["appState"]["name"] == ""
     assert document["elements"] == []
+
+
+
+def test_generate_excalidraw_asset_uses_unique_edge_ids_for_parallel_edges(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    asset = generate_excalidraw_asset(
+        name="parallel-edges",
+        title="Parallel Edges",
+        nodes=[
+            {"id": "client", "label": "Client"},
+            {"id": "proxy", "label": "Proxy"},
+        ],
+        edges=[
+            {"source": "client", "target": "proxy", "label": "HTTP"},
+            {"source": "client", "target": "proxy", "label": "gRPC"},
+        ],
+    )
+
+    document = json.loads((get_settings().assets_root / asset.asset_id / asset.source_path).read_text(encoding="utf-8"))
+    arrows = [element for element in document["elements"] if element["type"] == "arrow"]
+
+    assert [element["id"] for element in arrows] == ["edge-client-proxy-1", "edge-client-proxy-2"]
+    assert [element["source"] for element in arrows] == ["client", "client"]
+    assert [element["target"] for element in arrows] == ["proxy", "proxy"]
 
 
 def test_generate_drawio_asset_writes_valid_xml_and_preview(tmp_path, monkeypatch):
@@ -194,3 +220,11 @@ def test_search_diagram_shapes_finds_matching_shapes():
     matches = search_diagram_shapes(shapes=shapes, query="proxy", limit=5)
 
     assert matches == [shapes[1]]
+
+
+
+def test_search_diagram_shapes_uses_builtin_catalog_when_shapes_omitted():
+    matches = search_diagram_shapes(query="proxy", limit=5)
+
+    assert matches
+    assert any(shape["id"] == "proxy" for shape in matches)

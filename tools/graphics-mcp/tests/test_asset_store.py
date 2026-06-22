@@ -162,3 +162,59 @@ def test_load_asset_rejects_traversal_export_paths(tmp_path, stored_path):
 
     with pytest.raises(ValueError, match="Stored asset path"):
         store.load_asset(asset.asset_id)
+
+
+
+def test_load_asset_rejects_traversal_asset_id(tmp_path):
+    store = AssetStore(tmp_path / "assets")
+    escaped_dir = tmp_path / "escaped"
+    (escaped_dir / "source").mkdir(parents=True)
+    (escaped_dir / "preview").mkdir(parents=True)
+    (escaped_dir / "history").mkdir(parents=True)
+    (escaped_dir / "meta.json").write_text(
+        json.dumps(
+            {
+                "asset_id": "../escaped",
+                "kind": "mermaid",
+                "source_format": "mmd",
+                "source_path": "source/main.mmd",
+                "preview_path": "preview/main.svg",
+                "exports": [],
+                "metadata": {},
+                "lineage": [],
+                "status": "draft",
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    (escaped_dir / "source" / "main.mmd").write_text("flowchart TD", encoding="utf-8")
+    (escaped_dir / "preview" / "main.svg").write_text("<svg viewBox='0 0 1 1'></svg>", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="asset_id"):
+        store.load_asset("../escaped")
+
+
+
+def test_load_asset_rejects_traversal_asset_id_from_meta_json(tmp_path):
+    store = AssetStore(tmp_path / "assets")
+    asset = store.create_asset(
+        name="router-diagram",
+        kind="mermaid",
+        source_format="mmd",
+    )
+
+    escaped_dir = tmp_path / "escaped"
+    (escaped_dir / "source").mkdir(parents=True)
+    (escaped_dir / "preview").mkdir(parents=True)
+    (escaped_dir / "source" / "main.mmd").write_text("flowchart TD", encoding="utf-8")
+    (escaped_dir / "preview" / "main.svg").write_text("<svg viewBox='0 0 1 1'></svg>", encoding="utf-8")
+
+    meta_path = tmp_path / "assets" / asset.asset_id / "meta.json"
+    data = json.loads(meta_path.read_text(encoding="utf-8"))
+    data["asset_id"] = "../escaped"
+    meta_path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="asset_id"):
+        store.load_asset(asset.asset_id)

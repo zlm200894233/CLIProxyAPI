@@ -12,6 +12,9 @@ EXPECTED_SKILLS = [
     "mermaid-diagram",
     "excalidraw-diagram",
     "drawio-diagram",
+    "ui-figma",
+    "ui-mockup",
+    "scientific-figure",
 ]
 
 

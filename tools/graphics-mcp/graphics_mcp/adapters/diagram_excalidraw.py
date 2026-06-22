@@ -51,11 +51,15 @@ def _build_excalidraw_elements(nodes: list[dict[str, Any]], edges: list[dict[str
             }
         )
 
+    edge_counts: dict[tuple[str, str], int] = {}
     for edge in edges:
         points = edge["points"]
         label = str(edge.get("label", "")).strip()
+        edge_key = (str(edge["source"]), str(edge["target"]))
+        edge_counts[edge_key] = edge_counts.get(edge_key, 0) + 1
+        edge_index = edge_counts[edge_key]
         connector = {
-            "id": f'{edge["source"]}-{edge["target"]}',
+            "id": f'edge-{edge_key[0]}-{edge_key[1]}-{edge_index}',
             "type": "arrow",
             "x": points[0]["x"],
             "y": points[0]["y"],
@@ -68,7 +72,9 @@ def _build_excalidraw_elements(nodes: list[dict[str, Any]], edges: list[dict[str
             "strokeColor": "#64748b",
             "backgroundColor": "#64748b",
             "roughness": 0,
-            "seed": _stable_seed(edge["source"], edge["target"], "arrow"),
+            "source": edge_key[0],
+            "target": edge_key[1],
+            "seed": _stable_seed(edge_key[0], edge_key[1], edge_index, "arrow"),
         }
         if label:
             connector["label"] = {
@@ -110,7 +116,7 @@ def generate_excalidraw_asset(
     source = _build_excalidraw_source(title, laid_out, routed)
     preview_svg = build_diagram_preview_svg(title, laid_out, routed)
 
-    asset = store.create_asset(name=name, kind="excalidraw", source_format="excalidraw")
+    asset = store.create_asset(name=name, kind="excalidraw", source_format="excalidraw.json")
     asset.metadata.update(
         {
             "design_intent": "diagram",

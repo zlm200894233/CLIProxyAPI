@@ -11,4 +11,7 @@ Recommended workflow:
 3. Preview and validate the result.
 4. Export when needed.
 
-Use the more specific skills below for a particular asset type or diagram format.
+Use the more specific skills below for a particular asset type, UI workflow, or diagram format.
+- Route scientific chart / publication figure requests to `scientific-figure`.
+- Route exported Figma / UI wireframe / design-token requests to `ui-figma`.
+- Route static mockup / HTML-CSS bundle requests to `ui-mockup`.

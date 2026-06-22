@@ -3,6 +3,19 @@ from pathlib import Path
 from typing import Any
 
 
+def resolve_asset_directory(assets_root: Path, asset_id: str) -> Path:
+    path = Path(asset_id)
+    if path.is_absolute():
+        raise ValueError(f"Invalid asset_id: {asset_id}")
+    if len(path.parts) != 1:
+        raise ValueError(f"Invalid asset_id: {asset_id}")
+    if path.parts[0] in {"", ".", ".."}:
+        raise ValueError(f"Invalid asset_id: {asset_id}")
+    if asset_id != path.parts[0]:
+        raise ValueError(f"Invalid asset_id: {asset_id}")
+    return assets_root / path.parts[0]
+
+
 def resolve_asset_subpath(
     assets_root: Path,
     asset_id: str,
@@ -22,7 +35,7 @@ def resolve_asset_subpath(
         raise ValueError(
             f"Stored asset path must not contain traversal segments: {stored_path}"
         )
-    return assets_root / asset_id / path
+    return resolve_asset_directory(assets_root, asset_id) / path
 
 
 @dataclass
@@ -49,19 +62,6 @@ class DiagramSpec:
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
-
-    @classmethod
-    def from_payload(
-        cls,
-        title: str,
-        nodes: list[dict[str, Any]],
-        edges: list[dict[str, Any]],
-    ) -> "DiagramSpec":
-        return cls(
-            title=title,
-            nodes=[DiagramNode(**node) for node in nodes],
-            edges=[DiagramEdge(**edge) for edge in edges],
-        )
 
 
 @dataclass

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import mimetypes
 import re
 from html import escape as escape_xml
 from pathlib import Path
@@ -8,12 +9,7 @@ from typing import Any
 
 from graphics_mcp.asset_store import AssetStore
 from graphics_mcp.models import GraphicAsset
-from graphics_mcp.preview_svg import render_preview
-
-
-def _safe_name(value: str) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", value.strip()).strip("-._")
-    return cleaned[:64] or "asset"
+from graphics_mcp.preview_svg import _safe_name as _preview_safe_name, render_preview
 
 
 def _save_svg_asset(
@@ -213,7 +209,9 @@ def extract_svg_palette_for_asset(store: AssetStore, *, asset_id: str) -> list[s
 
 def trace_raster_underlay_to_svg(store: AssetStore, *, name: str, image_path: str) -> GraphicAsset:
     source_bytes = Path(image_path).read_bytes()
-    mime = "image/png" if image_path.lower().endswith(".png") else "image/jpeg"
+    mime, _ = mimetypes.guess_type(image_path)
+    if not mime or not mime.startswith("image/"):
+        mime = "image/webp" if Path(image_path).suffix.lower() == ".webp" else "image/png"
     encoded = base64.b64encode(source_bytes).decode("ascii")
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
   <title>{escape_xml(name)}</title>

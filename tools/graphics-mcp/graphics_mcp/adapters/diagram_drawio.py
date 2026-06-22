@@ -10,6 +10,16 @@ from graphics_mcp.models import GraphicAsset
 from graphics_mcp.preview_svg import build_diagram_preview_svg, render_preview
 
 
+DEFAULT_DRAWIO_SHAPES: list[dict[str, Any]] = [
+    {"id": "client", "label": "Client", "kind": "actor"},
+    {"id": "proxy", "label": "CLIProxyAPI", "kind": "service"},
+    {"id": "model", "label": "Model", "kind": "service"},
+    {"id": "database", "label": "Database", "kind": "database"},
+    {"id": "cache", "label": "Cache", "kind": "cache"},
+    {"id": "queue", "label": "Queue", "kind": "queue"},
+]
+
+
 def _build_drawio_document(title: str, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> str:
     root = ET.Element("mxfile", host="graphics-mcp", version="24.7.4")
     diagram = ET.SubElement(root, "diagram", name=title, id="diagram-1")
