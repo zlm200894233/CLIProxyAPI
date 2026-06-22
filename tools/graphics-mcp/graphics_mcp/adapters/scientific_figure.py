@@ -132,9 +132,10 @@ def export_publication_package_asset(
 
     figure_svg_path = export_asset(asset, format="svg", output_name="figure")
     caption = generate_figure_caption_for_asset(store, asset_id=asset_id, focus="publication summary")
+    payload = json.loads(asset.source_file(store.assets_root).read_text(encoding="utf-8"))
     metadata = {
         "asset_id": asset.asset_id,
-        "title": asset.metadata.get("title", asset.asset_id),
+        "title": payload.get("title", asset.asset_id) if isinstance(payload, dict) else asset.asset_id,
         "package_name": package_name,
         "source_format": asset.source_format,
     }

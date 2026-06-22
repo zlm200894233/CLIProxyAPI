@@ -1490,6 +1490,33 @@ def test_export_publication_package_writes_svg_caption_and_metadata(tmp_path, mo
 
 
 
+def test_export_publication_package_rebuilds_metadata_from_updated_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+
+    source_path = Path(figure["source_path"])
+    payload = json.loads(source_path.read_text(encoding="utf-8"))
+    payload["title"] = "Updated Figure 1"
+    source_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    exported = export_publication_package(figure["asset_id"], output_name="figure-1")
+    package_dir = Path(exported["package_dir"])
+    metadata = json.loads((package_dir / "metadata.json").read_text(encoding="utf-8"))
+
+    assert metadata["title"] == "Updated Figure 1"
+
+
+
 def test_validate_graphic_asset_rejects_invalid_chart_spec_json(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
