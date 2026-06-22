@@ -94,6 +94,8 @@ def generate_figure_caption_for_asset(store: AssetStore, *, asset_id: str, focus
         raise ValueError(f"Invalid figure source JSON for asset {asset_id}") from exc
     if not isinstance(payload, dict):
         raise ValueError(f"Figure source JSON must be an object for asset {asset_id}")
+    if "title" in payload and not isinstance(payload["title"], str):
+        raise ValueError(f"Figure source JSON title must be a string for asset {asset_id}")
     if not isinstance(payload.get("panels"), list):
         raise ValueError(f"Figure source JSON panels must be a list for asset {asset_id}")
     if not payload["panels"]:

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import base64
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -230,6 +232,62 @@ def test_generate_chart_spec_rejects_non_numeric_series_values(tmp_path, monkeyp
 
 
 
+def test_generate_chart_spec_accepts_categorical_bar_x_values(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="bar",
+        x_label="Condition",
+        y_label="OD600",
+        series=[{"name": "control", "x": ["A", "B"], "y": [0.1, 0.2]}],
+    )
+
+    payload = json.loads(Path(created["source_path"]).read_text(encoding="utf-8"))
+    assert payload["chart_type"] == "bar"
+    assert payload["series"][0]["x"] == ["A", "B"]
+
+
+
+def test_render_scientific_plot_accepts_categorical_bar_x_values(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="bar",
+        x_label="Condition",
+        y_label="OD600",
+        series=[{"name": "control", "x": ["A", "B"], "y": [0.1, 0.2]}],
+    )
+
+    rendered = render_scientific_plot(created["asset_id"], output_name="growth-curve")
+    export_text = Path(rendered["file_path"]).read_text(encoding="utf-8")
+
+    assert rendered["format"] == "svg"
+    assert "Condition" in export_text
+
+
+
+def test_validate_graphic_asset_accepts_categorical_bar_x_values(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="bar",
+        x_label="Condition",
+        y_label="OD600",
+        series=[{"name": "control", "x": ["A", "B"], "y": [0.1, 0.2]}],
+    )
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "pass"
+    assert result["errors"] == []
+
+
+
 def test_generate_chart_spec_rejects_empty_series_axes(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -354,6 +412,43 @@ def test_render_scientific_plot_rejects_non_object_source_json(tmp_path, monkeyp
         assert "Chart spec source JSON must be an object" in str(exc)
     else:
         raise AssertionError("Expected ValueError for non-object chart spec JSON")
+
+
+
+def test_render_scientific_plot_rejects_non_string_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": ["Growth Curve"],
+                "chart_type": "line",
+                "x_label": "Day",
+                "y_label": "OD600",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        render_scientific_plot(created["asset_id"], output_name="growth-curve")
+    except ValueError as exc:
+        assert "Chart spec source JSON title must be a string" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for non-string chart spec title")
 
 
 
@@ -929,6 +1024,37 @@ def test_compose_multi_panel_figure_escapes_preview_text(tmp_path, monkeypatch):
 
 
 
+def test_compose_multi_panel_figure_uses_rendered_plot_preview_for_chart_spec_panels(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]}],
+    )
+    placeholder_preview = Path(chart["preview_path"]).read_text(encoding="utf-8")
+    rendered = render_scientific_plot(chart["asset_id"])
+    rendered_svg = Path(rendered["file_path"]).read_text(encoding="utf-8")
+
+    figure = compose_multi_panel_figure(
+        name="figure-1",
+        title="Figure 1",
+        panels=[{"asset_id": chart["asset_id"], "label": "A"}],
+    )
+
+    preview_text = Path(figure["preview_path"]).read_text(encoding="utf-8")
+    match = re.search(r'data:image/svg\+xml;base64,([^\"]+)', preview_text)
+    assert match is not None
+    embedded_svg = base64.b64decode(match.group(1)).decode("utf-8")
+
+    assert embedded_svg != placeholder_preview
+    assert embedded_svg == rendered_svg
+
+
+
 def test_compose_multi_panel_figure_expands_preview_height_for_all_panels(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -1023,6 +1149,34 @@ def test_generate_figure_caption_rejects_non_object_source_json(tmp_path, monkey
         assert "Figure source JSON must be an object" in str(exc)
     else:
         raise AssertionError("Expected ValueError for non-object figure source JSON")
+
+
+
+def test_generate_figure_caption_rejects_non_string_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": ["Figure 1"], "panels": [{"asset_id": chart["asset_id"], "label": "A"}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        generate_figure_caption(figure["asset_id"], focus="growth trend")
+    except ValueError as exc:
+        assert "Figure source JSON title must be a string" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for non-string figure title")
 
 
 
@@ -1261,6 +1415,39 @@ def test_validate_graphic_asset_rejects_invalid_chart_spec_json(tmp_path, monkey
     result = validate_graphic_asset(created["asset_id"])
     assert result["status"] == "fail"
     assert any("Chart spec JSON parse error" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_chart_spec_with_non_string_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": ["Growth Curve"],
+                "chart_type": "line",
+                "x_label": "Day",
+                "y_label": "OD600",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Chart spec JSON title must be a string" in error for error in result["errors"])
 
 
 
@@ -1647,6 +1834,30 @@ def test_validate_graphic_asset_rejects_invalid_figure_json(tmp_path, monkeypatc
 
 
 
+def test_validate_graphic_asset_rejects_figure_with_non_string_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": ["Figure 1"], "panels": [{"asset_id": chart["asset_id"], "label": "A"}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(figure["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Figure JSON title must be a string" in error for error in result["errors"])
+
+
+
 def test_validate_graphic_asset_rejects_figure_with_non_list_panels(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -1858,3 +2069,25 @@ def test_export_publication_package_sanitizes_output_name(tmp_path, monkeypatch)
 
     assert package_dir.parent.name == "export"
     assert ".." not in package_dir.parts
+
+
+
+def test_export_publication_package_sanitizes_windows_reserved_output_name(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+
+    exported = export_publication_package(figure["asset_id"], output_name="CON")
+    package_dir = Path(exported["package_dir"])
+
+    assert package_dir.exists()
+    assert package_dir.name.lower() != "con.package"

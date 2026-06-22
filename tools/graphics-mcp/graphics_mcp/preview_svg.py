@@ -45,9 +45,25 @@ def build_diagram_preview_svg(title: str, nodes: list[dict[str, Any]], edges: li
 </svg>'''
 
 
+WINDOWS_RESERVED_NAMES = {
+    "con",
+    "prn",
+    "aux",
+    "nul",
+    *(f"com{index}" for index in range(1, 10)),
+    *(f"lpt{index}" for index in range(1, 10)),
+}
+
+
+
 def _safe_name(value: str, fallback: str = "asset") -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9._-]+", "-", value.strip()).strip("-._")
-    return cleaned[:64] or fallback
+    cleaned = cleaned[:64] or fallback
+    stem = cleaned.split(".", 1)[0].lower()
+    if stem in WINDOWS_RESERVED_NAMES:
+        suffix = re.sub(r"[^a-zA-Z0-9_-]+", "-", fallback).strip("-._") or "asset"
+        cleaned = f"{cleaned}-{suffix}"[:64].rstrip("-._") or suffix
+    return cleaned
 
 
 def render_preview(asset: GraphicAsset) -> Path:
@@ -152,6 +168,8 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
             if not isinstance(payload, dict):
                 errors.append("Chart spec JSON must be an object")
             else:
+                if "title" in payload and not isinstance(payload["title"], str):
+                    errors.append("Chart spec JSON title must be a string")
                 if "chart_type" not in payload:
                     errors.append("Chart spec JSON missing chart_type")
                 elif str(payload["chart_type"]).strip().lower() not in {"bar", "line", "scatter"}:
@@ -187,7 +205,14 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
                         if len(series["x"]) != len(series["y"]):
                             errors.append("Chart spec series x/y values must have matching lengths")
                             break
-                        if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in [*series["x"], *series["y"]]):
+                        if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in series["y"]):
+                            errors.append("Chart spec series x/y values must be numeric")
+                            break
+                        if str(payload["chart_type"]).strip().lower() == "bar":
+                            if any(not isinstance(value, (int, float, str)) or isinstance(value, bool) or (isinstance(value, str) and not value.strip()) for value in series["x"]):
+                                errors.append("Chart spec bar-series x values must be numeric or non-empty strings")
+                                break
+                        elif any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in series["x"]):
                             errors.append("Chart spec series x/y values must be numeric")
                             break
     elif asset.kind == "figure":
@@ -199,6 +224,8 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
             if not isinstance(payload, dict):
                 errors.append("Figure JSON must be an object")
             else:
+                if "title" in payload and not isinstance(payload["title"], str):
+                    errors.append("Figure JSON title must be a string")
                 if "panels" not in payload:
                     errors.append("Figure JSON missing panels")
                 elif not isinstance(payload.get("panels"), list):

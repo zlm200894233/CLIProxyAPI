@@ -56,7 +56,12 @@ def generate_chart_spec_asset(
             raise ValueError("Chart spec series x/y values must not be empty")
         if len(item["x"]) != len(item["y"]):
             raise ValueError("Chart spec series x/y values must have matching lengths")
-        if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in [*item["x"], *item["y"]]):
+        if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in item["y"]):
+            raise ValueError("Chart spec series x/y values must be numeric")
+        if chart_type_normalized == "bar":
+            if any(not isinstance(value, (int, float, str)) or isinstance(value, bool) or (isinstance(value, str) and not value.strip()) for value in item["x"]):
+                raise ValueError("Chart spec bar-series x values must be numeric or non-empty strings")
+        elif any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in item["x"]):
             raise ValueError("Chart spec series x/y values must be numeric")
         normalized_series.append(ChartSeries(**item))
 
