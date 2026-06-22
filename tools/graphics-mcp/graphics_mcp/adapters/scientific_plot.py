@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 from typing import Any
 
 from matplotlib.backends.backend_svg import FigureCanvasSVG
@@ -59,7 +60,8 @@ def render_scientific_plot_asset(store: AssetStore, *, asset_id: str, output_nam
         raise ValueError(f"Chart spec source JSON title must be a string for asset {asset_id}")
     if "chart_type" not in spec:
         raise ValueError(f"Chart spec source JSON missing chart_type for asset {asset_id}")
-    if str(spec["chart_type"]).strip().lower() not in SUPPORTED_CHART_TYPES:
+    chart_type_normalized = str(spec["chart_type"]).strip().lower()
+    if chart_type_normalized not in SUPPORTED_CHART_TYPES:
         raise ValueError(f"Chart spec source JSON chart_type must be one of: bar, line, scatter for asset {asset_id}")
     if "x_label" not in spec:
         raise ValueError(f"Chart spec source JSON missing x_label for asset {asset_id}")
@@ -73,6 +75,8 @@ def render_scientific_plot_asset(store: AssetStore, *, asset_id: str, output_nam
         raise ValueError(f"Chart spec source JSON series must be a list for asset {asset_id}")
     if not spec["series"]:
         raise ValueError(f"Chart spec series must not be empty for asset {asset_id}")
+    spec = {**spec, "chart_type": chart_type_normalized}
+
     for series in spec["series"]:
         if not isinstance(series, dict):
             raise ValueError(f"Chart spec series entries must be objects for asset {asset_id}")
@@ -86,11 +90,17 @@ def render_scientific_plot_asset(store: AssetStore, *, asset_id: str, output_nam
             raise ValueError(f"Chart spec series x/y values must have matching lengths for asset {asset_id}")
         if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in series["y"]):
             raise ValueError(f"Chart spec series x/y values must be numeric for asset {asset_id}")
+        if any(isinstance(value, (int, float)) and not math.isfinite(value) for value in series["y"]):
+            raise ValueError(f"Chart spec series x/y values must be finite numbers for asset {asset_id}")
         if str(spec["chart_type"]).strip().lower() == "bar":
             if any(not isinstance(value, (int, float, str)) or isinstance(value, bool) or (isinstance(value, str) and not value.strip()) for value in series["x"]):
                 raise ValueError(f"Chart spec bar-series x values must be numeric or non-empty strings for asset {asset_id}")
+            if any(isinstance(value, (int, float)) and not math.isfinite(value) for value in series["x"]):
+                raise ValueError(f"Chart spec series x/y values must be finite numbers for asset {asset_id}")
         elif any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in series["x"]):
             raise ValueError(f"Chart spec series x/y values must be numeric for asset {asset_id}")
+        elif any(isinstance(value, (int, float)) and not math.isfinite(value) for value in series["x"]):
+            raise ValueError(f"Chart spec series x/y values must be finite numbers for asset {asset_id}")
     svg = _svg_from_chart_spec(spec)
 
     asset_name = str(output_name or spec.get("title") or chart_asset.metadata.get("name") or chart_asset.asset_id)

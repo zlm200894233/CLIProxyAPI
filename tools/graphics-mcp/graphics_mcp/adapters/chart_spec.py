@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from html import escape as escape_xml
 from typing import Any
 
@@ -58,11 +59,17 @@ def generate_chart_spec_asset(
             raise ValueError("Chart spec series x/y values must have matching lengths")
         if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in item["y"]):
             raise ValueError("Chart spec series x/y values must be numeric")
+        if any(isinstance(value, (int, float)) and not math.isfinite(value) for value in item["y"]):
+            raise ValueError("Chart spec series x/y values must be finite numbers")
         if chart_type_normalized == "bar":
             if any(not isinstance(value, (int, float, str)) or isinstance(value, bool) or (isinstance(value, str) and not value.strip()) for value in item["x"]):
                 raise ValueError("Chart spec bar-series x values must be numeric or non-empty strings")
+            if any(isinstance(value, (int, float)) and not math.isfinite(value) for value in item["x"]):
+                raise ValueError("Chart spec series x/y values must be finite numbers")
         elif any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in item["x"]):
             raise ValueError("Chart spec series x/y values must be numeric")
+        elif any(isinstance(value, (int, float)) and not math.isfinite(value) for value in item["x"]):
+            raise ValueError("Chart spec series x/y values must be finite numbers")
         normalized_series.append(ChartSeries(**item))
 
     spec = ChartSpec(

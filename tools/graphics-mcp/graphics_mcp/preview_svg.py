@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 import xml.etree.ElementTree as ET
 from html import escape as escape_xml
@@ -208,12 +209,21 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
                         if any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in series["y"]):
                             errors.append("Chart spec series x/y values must be numeric")
                             break
+                        if any(isinstance(value, (int, float)) and not math.isfinite(value) for value in series["y"]):
+                            errors.append("Chart spec series x/y values must be finite numbers")
+                            break
                         if str(payload["chart_type"]).strip().lower() == "bar":
                             if any(not isinstance(value, (int, float, str)) or isinstance(value, bool) or (isinstance(value, str) and not value.strip()) for value in series["x"]):
                                 errors.append("Chart spec bar-series x values must be numeric or non-empty strings")
                                 break
+                            if any(isinstance(value, (int, float)) and not math.isfinite(value) for value in series["x"]):
+                                errors.append("Chart spec series x/y values must be finite numbers")
+                                break
                         elif any(not isinstance(value, (int, float)) or isinstance(value, bool) for value in series["x"]):
                             errors.append("Chart spec series x/y values must be numeric")
+                            break
+                        elif any(isinstance(value, (int, float)) and not math.isfinite(value) for value in series["x"]):
+                            errors.append("Chart spec series x/y values must be finite numbers")
                             break
     elif asset.kind == "figure":
         try:
