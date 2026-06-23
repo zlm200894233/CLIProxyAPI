@@ -67,10 +67,14 @@ def render_scientific_plot_asset(store: AssetStore, *, asset_id: str, output_nam
         raise ValueError(f"Chart spec source JSON missing x_label for asset {asset_id}")
     if not isinstance(spec["x_label"], str):
         raise ValueError(f"Chart spec source JSON x_label must be a string for asset {asset_id}")
+    if not spec["x_label"].strip():
+        raise ValueError(f"Chart spec source JSON x_label must not be blank for asset {asset_id}")
     if "y_label" not in spec:
         raise ValueError(f"Chart spec source JSON missing y_label for asset {asset_id}")
     if not isinstance(spec["y_label"], str):
         raise ValueError(f"Chart spec source JSON y_label must be a string for asset {asset_id}")
+    if not spec["y_label"].strip():
+        raise ValueError(f"Chart spec source JSON y_label must not be blank for asset {asset_id}")
     if not isinstance(spec.get("series"), list):
         raise ValueError(f"Chart spec source JSON series must be a list for asset {asset_id}")
     if not spec["series"]:

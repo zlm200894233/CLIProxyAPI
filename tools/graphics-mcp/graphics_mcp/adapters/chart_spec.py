@@ -31,12 +31,18 @@ def generate_chart_spec_asset(
 ) -> GraphicAsset:
     if not isinstance(title, str):
         raise ValueError("Chart spec title must be a string")
+    if not title.strip():
+        raise ValueError("Chart spec title must not be blank")
     if not isinstance(chart_type, str):
         raise ValueError("Chart spec chart_type must be a string")
     if not isinstance(x_label, str):
         raise ValueError("Chart spec x_label must be a string")
+    if not x_label.strip():
+        raise ValueError("Chart spec x_label must not be blank")
     if not isinstance(y_label, str):
         raise ValueError("Chart spec y_label must be a string")
+    if not y_label.strip():
+        raise ValueError("Chart spec y_label must not be blank")
     chart_type_normalized = chart_type.strip().lower()
     if chart_type_normalized not in SUPPORTED_CHART_TYPES:
         raise ValueError("Chart spec chart_type must be one of: bar, line, scatter")

@@ -179,10 +179,14 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
                     errors.append("Chart spec JSON missing x_label")
                 elif not isinstance(payload["x_label"], str):
                     errors.append("Chart spec JSON x_label must be a string")
+                elif not payload["x_label"].strip():
+                    errors.append("Chart spec JSON x_label must not be blank")
                 if "y_label" not in payload:
                     errors.append("Chart spec JSON missing y_label")
                 elif not isinstance(payload["y_label"], str):
                     errors.append("Chart spec JSON y_label must be a string")
+                elif not payload["y_label"].strip():
+                    errors.append("Chart spec JSON y_label must not be blank")
                 if "series" not in payload:
                     errors.append("Chart spec JSON missing series")
                 elif not isinstance(payload.get("series"), list):

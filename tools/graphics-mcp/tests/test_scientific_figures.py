@@ -80,6 +80,25 @@ def test_generate_chart_spec_rejects_non_string_title(tmp_path, monkeypatch):
 
 
 
+def test_generate_chart_spec_rejects_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    try:
+        generate_chart_spec(
+            name="growth-curve",
+            title="   ",
+            chart_type="line",
+            x_label="Day",
+            y_label="OD600",
+            series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+        )
+    except ValueError as exc:
+        assert "Chart spec title must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank chart spec title")
+
+
+
 def test_generate_chart_spec_rejects_non_mapping_series_entries(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -191,6 +210,25 @@ def test_generate_chart_spec_rejects_non_string_x_label(tmp_path, monkeypatch):
         assert "Chart spec x_label must be a string" in str(exc)
     else:
         raise AssertionError("Expected ValueError for non-string chart spec x_label")
+
+
+
+def test_generate_chart_spec_rejects_blank_x_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    try:
+        generate_chart_spec(
+            name="growth-curve",
+            title="Growth Curve",
+            chart_type="line",
+            x_label="   ",
+            y_label="OD600",
+            series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+        )
+    except ValueError as exc:
+        assert "Chart spec x_label must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank chart spec x_label")
 
 
 
@@ -541,6 +579,43 @@ def test_render_scientific_plot_rejects_non_string_x_label(tmp_path, monkeypatch
         assert "Chart spec source JSON x_label must be a string" in str(exc)
     else:
         raise AssertionError("Expected ValueError for non-string chart spec x_label")
+
+
+
+def test_render_scientific_plot_rejects_blank_x_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": "Growth Curve",
+                "chart_type": "line",
+                "x_label": "   ",
+                "y_label": "OD600",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        render_scientific_plot(created["asset_id"], output_name="growth-curve")
+    except ValueError as exc:
+        assert "Chart spec source JSON x_label must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank chart spec x_label")
 
 
 
@@ -1664,6 +1739,39 @@ def test_validate_graphic_asset_rejects_chart_spec_with_non_string_x_label(tmp_p
     result = validate_graphic_asset(created["asset_id"])
     assert result["status"] == "fail"
     assert any("Chart spec JSON x_label must be a string" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_chart_spec_with_blank_x_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": "Growth Curve",
+                "chart_type": "line",
+                "x_label": "   ",
+                "y_label": "OD600",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Chart spec JSON x_label must not be blank" in error for error in result["errors"])
 
 
 
