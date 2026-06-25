@@ -100,6 +100,12 @@ type Options struct {
 	RequestAfterAuthInterceptor RequestAfterAuthInterceptor
 }
 
+// ResponseFormatOrSource returns the requested response format when the executor
+// logic needs one, or falls back to the inbound source format.
+func ResponseFormatOrSource(opts Options) sdktranslator.Format {
+	return opts.SourceFormat
+}
+
 // Response wraps either a full provider response or metadata for streaming flows.
 type Response struct {
 	// Payload is the provider response in the executor format.
