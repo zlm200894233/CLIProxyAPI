@@ -10,6 +10,7 @@ from typing import Any
 from mcp.server import FastMCP
 
 from graphics_mcp.adapters.chart_spec import generate_chart_spec_asset
+from graphics_mcp.adapters.cliproxy_image import generate_image as generate_cliproxy_image
 from graphics_mcp.adapters.scientific_figure import (
     compose_multi_panel_figure_asset,
     export_publication_package_asset,
@@ -46,7 +47,7 @@ from graphics_mcp.models import GraphicAsset
 from graphics_mcp.preview_svg import build_diagram_preview_svg, export_asset, render_preview, validate_asset
 
 
-mcp = FastMCP("graphics-mcp")
+mcp = FastMCP("cliproxy-image")
 
 
 def get_store() -> AssetStore:
@@ -67,6 +68,13 @@ def _asset_payload(asset: GraphicAsset) -> dict[str, Any]:
     payload["preview_path"] = _absolute_path(payload["preview_path"])
     payload["exports"] = [path.resolve().as_posix() for path in asset.export_files(assets_root)]
     return payload
+
+
+def _record_export(asset: GraphicAsset, store: AssetStore, export_path: Path) -> None:
+    relative_export_path = f"export/{export_path.name}"
+    if relative_export_path not in asset.exports:
+        asset.exports.append(relative_export_path)
+        store.save_asset(asset)
 
 
 def _render_non_svg_preview(asset: GraphicAsset, source_text: str) -> str:
@@ -219,6 +227,23 @@ def _render_non_svg_preview(asset: GraphicAsset, source_text: str) -> str:
 
 
 @mcp.tool()
+def generate_image(
+    prompt: str,
+    size: str = "1024x1024",
+    model: str | None = None,
+    output_name: str | None = None,
+    output_dir: str | None = None,
+) -> dict[str, str]:
+    return generate_cliproxy_image(
+        prompt=prompt,
+        size=size,
+        model=model,
+        output_name=output_name,
+        output_dir=output_dir,
+    )
+
+
+@mcp.tool()
 def create_graphic_asset(name: str, kind: str, source_format: str) -> dict[str, Any]:
     asset = get_store().create_asset(name=name, kind=kind, source_format=source_format)
     return _asset_payload(asset)
@@ -272,10 +297,7 @@ def render_scientific_plot(asset_id: str, output_name: str | None = None) -> dic
     asset = render_scientific_plot_asset(store, asset_id=asset_id, output_name=output_name)
     export_path = export_asset(asset, format="svg", output_name=output_name)
 
-    relative_export_path = f"export/{export_path.name}"
-    if relative_export_path not in asset.exports:
-        asset.exports.append(relative_export_path)
-    store.save_asset(asset)
+    _record_export(asset, store, export_path)
 
     return {"asset_id": asset.asset_id, "file_path": str(export_path), "format": "svg"}
 
@@ -361,10 +383,7 @@ def export_graphic_asset(asset_id: str, format: str, output_name: str | None = N
     asset = store.load_asset(asset_id)
     export_path = export_asset(asset, format=format, output_name=output_name)
 
-    relative_export_path = f"export/{export_path.name}"
-    if relative_export_path not in asset.exports:
-        asset.exports.append(relative_export_path)
-    store.save_asset(asset)
+    _record_export(asset, store, export_path)
 
     return {
         "asset_id": asset.asset_id,

@@ -1,10 +1,24 @@
-# graphics-mcp
+# cliproxy-image
 
-`graphics-mcp` is the local MCP server for graphic asset workflows in this repository.
+`cliproxy-image` is the repo-local MCP server for prompt-to-image generation and structured graphic asset workflows in this repository.
 
 ## Registration
 
-This project is registered through the repo-local `.mcp.json` file at the repository root. The entry launches `tools/graphics-mcp/graphics_mcp_server.py` with Python.
+This project is registered through the repo-local `.mcp.json` file at the repository root. The `cliproxy-image` entry launches `tools/graphics-mcp/graphics_mcp_server.py` with Python.
+
+## Usage styles
+
+`cliproxy-image` supports two complementary usage styles:
+
+1. One-shot image generation with `generate_image(...)` such as `generate_image(prompt, size, model, output_name, output_dir)` for quick prompt-to-image requests.
+2. Structured graphics workflows for editable assets, diagrams, icons, and other reusable source files.
+
+## Runtime data
+
+By default, runtime data is stored under `E:/MyData/ClaudeCode/cliproxy-image`.
+
+- `E:/MyData/ClaudeCode/cliproxy-image/assets/` stores reusable source assets and intermediate files.
+- `E:/MyData/ClaudeCode/cliproxy-image/generated-images/` stores rendered outputs produced by the server.
 
 ## Skills
 

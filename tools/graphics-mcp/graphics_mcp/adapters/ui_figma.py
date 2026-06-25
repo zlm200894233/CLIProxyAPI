@@ -137,13 +137,27 @@ def ingest_figma_context_asset(store: AssetStore, *, name: str, context_path: st
         raise ValueError(f"Figma document {document.get('id', '<unknown>')} is missing absoluteBoundingBox")
 
     components = _collect_text_nodes(document)
-    spec = UIScreenSpec(
+    return generate_ui_spec_asset(
+        store,
+        name=name,
         title=str(document.get("name", name)),
         screen_width=int(box["width"]),
         screen_height=int(box["height"]),
-        components=components,
+        components=[
+            {
+                "id": component.id,
+                "type": component.type,
+                "name": component.name,
+                "x": component.x,
+                "y": component.y,
+                "width": component.width,
+                "height": component.height,
+                "text": component.text,
+                "fills": component.fills,
+            }
+            for component in components
+        ],
     )
-    return _save_ui_spec_asset(store, name=name, spec=spec, design_intent="ui-mockup", toolchain="figma-context")
 
 
 def generate_ui_spec_asset(
@@ -155,6 +169,19 @@ def generate_ui_spec_asset(
     screen_height: int,
     components: list[dict[str, Any]],
 ) -> GraphicAsset:
+    if not isinstance(title, str):
+        raise ValueError("UI spec title must be a string")
+    if not title.strip():
+        raise ValueError("UI spec title must not be blank")
+    if not isinstance(screen_width, int) or isinstance(screen_width, bool):
+        raise ValueError("UI spec screen_width must be an integer")
+    if screen_width <= 0:
+        raise ValueError("UI spec screen_width must be positive")
+    if not isinstance(screen_height, int) or isinstance(screen_height, bool):
+        raise ValueError("UI spec screen_height must be an integer")
+    if screen_height <= 0:
+        raise ValueError("UI spec screen_height must be positive")
+
     spec = UIScreenSpec(
         title=title,
         screen_width=screen_width,

@@ -106,6 +106,57 @@ def test_ingest_figma_context_rejects_missing_bounding_box(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize(
+    ("payload", "match"),
+    [
+        (
+            {
+                "document": {
+                    "id": "screen-1",
+                    "name": "   ",
+                    "type": "FRAME",
+                    "absoluteBoundingBox": {"x": 0, "y": 0, "width": 360, "height": 240},
+                    "children": [],
+                }
+            },
+            "UI spec title must not be blank",
+        ),
+        (
+            {
+                "document": {
+                    "id": "screen-1",
+                    "name": "Broken Card",
+                    "type": "FRAME",
+                    "absoluteBoundingBox": {"x": 0, "y": 0, "width": 0, "height": 240},
+                    "children": [],
+                }
+            },
+            "UI spec screen_width must be positive",
+        ),
+        (
+            {
+                "document": {
+                    "id": "screen-1",
+                    "name": "Broken Card",
+                    "type": "FRAME",
+                    "absoluteBoundingBox": {"x": 0, "y": 0, "width": 360, "height": 0},
+                    "children": [],
+                }
+            },
+            "UI spec screen_height must be positive",
+        ),
+    ],
+)
+def test_ingest_figma_context_rejects_invalid_ui_spec_values(tmp_path, monkeypatch, payload, match):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    context_path = tmp_path / "invalid-ui-spec.json"
+    context_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=match):
+        ingest_figma_context(name="broken-card", context_path=str(context_path))
+
+
+@pytest.mark.parametrize(
     ("components", "match"),
     [
         ([{"type": "text"}], "missing required component field"),
@@ -123,6 +174,136 @@ def test_generate_ui_spec_rejects_malformed_components(tmp_path, monkeypatch, co
             screen_height=280,
             components=components,
         )
+
+
+def test_generate_ui_spec_rejects_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    with pytest.raises(ValueError, match="UI spec title must not be blank"):
+        generate_ui_spec(
+            name="settings-panel",
+            title="   ",
+            screen_width=400,
+            screen_height=280,
+            components=[
+                {
+                    "id": "heading",
+                    "type": "text",
+                    "name": "Heading",
+                    "x": 24,
+                    "y": 24,
+                    "width": 180,
+                    "height": 32,
+                    "text": "Preferences",
+                    "fills": ["#111827"],
+                }
+            ],
+        )
+
+
+
+def test_generate_ui_spec_rejects_non_positive_screen_width(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    with pytest.raises(ValueError, match="UI spec screen_width must be positive"):
+        generate_ui_spec(
+            name="settings-panel",
+            title="Settings Panel",
+            screen_width=0,
+            screen_height=280,
+            components=[
+                {
+                    "id": "heading",
+                    "type": "text",
+                    "name": "Heading",
+                    "x": 24,
+                    "y": 24,
+                    "width": 180,
+                    "height": 32,
+                    "text": "Preferences",
+                    "fills": ["#111827"],
+                }
+            ],
+        )
+
+
+
+def test_generate_ui_spec_rejects_non_positive_screen_height(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    with pytest.raises(ValueError, match="UI spec screen_height must be positive"):
+        generate_ui_spec(
+            name="settings-panel",
+            title="Settings Panel",
+            screen_width=400,
+            screen_height=0,
+            components=[
+                {
+                    "id": "heading",
+                    "type": "text",
+                    "name": "Heading",
+                    "x": 24,
+                    "y": 24,
+                    "width": 180,
+                    "height": 32,
+                    "text": "Preferences",
+                    "fills": ["#111827"],
+                }
+            ],
+        )
+
+
+
+def test_generate_ui_spec_rejects_non_integer_screen_width(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    with pytest.raises(ValueError, match="UI spec screen_width must be an integer"):
+        generate_ui_spec(
+            name="settings-panel",
+            title="Settings Panel",
+            screen_width="400",
+            screen_height=280,
+            components=[
+                {
+                    "id": "heading",
+                    "type": "text",
+                    "name": "Heading",
+                    "x": 24,
+                    "y": 24,
+                    "width": 180,
+                    "height": 32,
+                    "text": "Preferences",
+                    "fills": ["#111827"],
+                }
+            ],
+        )
+
+
+
+def test_generate_ui_spec_rejects_non_integer_screen_height(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    with pytest.raises(ValueError, match="UI spec screen_height must be an integer"):
+        generate_ui_spec(
+            name="settings-panel",
+            title="Settings Panel",
+            screen_width=400,
+            screen_height="280",
+            components=[
+                {
+                    "id": "heading",
+                    "type": "text",
+                    "name": "Heading",
+                    "x": 24,
+                    "y": 24,
+                    "width": 180,
+                    "height": 32,
+                    "text": "Preferences",
+                    "fills": ["#111827"],
+                }
+            ],
+        )
+
 
 
 def test_generate_design_tokens_for_asset_normalizes_saved_fill_values(tmp_path, monkeypatch):
@@ -269,3 +450,135 @@ def test_validate_graphic_asset_rejects_invalid_ui_spec_json(tmp_path, monkeypat
     result = validate_graphic_asset(created["asset_id"])
     assert result["status"] == "fail"
     assert any("UI spec JSON must be an object" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_ui_spec_with_non_object_component(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_ui_spec(
+        name="settings-panel",
+        title="Settings Panel",
+        screen_width=400,
+        screen_height=280,
+        components=[
+            {
+                "id": "heading",
+                "type": "text",
+                "name": "Heading",
+                "x": 24,
+                "y": 24,
+                "width": 180,
+                "height": 32,
+                "text": "Preferences",
+                "fills": ["#111827"],
+            }
+        ],
+    )
+
+    payload = json.loads(Path(created["source_path"]).read_text(encoding="utf-8"))
+    payload["components"] = ["heading"]
+    Path(created["source_path"]).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("UI spec JSON component entries must be objects" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_ui_spec_with_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_ui_spec(
+        name="settings-panel",
+        title="Settings Panel",
+        screen_width=400,
+        screen_height=280,
+        components=[
+            {
+                "id": "heading",
+                "type": "text",
+                "name": "Heading",
+                "x": 24,
+                "y": 24,
+                "width": 180,
+                "height": 32,
+                "text": "Preferences",
+                "fills": ["#111827"],
+            }
+        ],
+    )
+
+    payload = json.loads(Path(created["source_path"]).read_text(encoding="utf-8"))
+    payload["title"] = "   "
+    Path(created["source_path"]).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("UI spec JSON title must not be blank" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_ui_spec_with_non_positive_screen_width(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_ui_spec(
+        name="settings-panel",
+        title="Settings Panel",
+        screen_width=400,
+        screen_height=280,
+        components=[
+            {
+                "id": "heading",
+                "type": "text",
+                "name": "Heading",
+                "x": 24,
+                "y": 24,
+                "width": 180,
+                "height": 32,
+                "text": "Preferences",
+                "fills": ["#111827"],
+            }
+        ],
+    )
+
+    payload = json.loads(Path(created["source_path"]).read_text(encoding="utf-8"))
+    payload["screen_width"] = 0
+    Path(created["source_path"]).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("UI spec JSON screen_width must be positive" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_ui_spec_with_non_positive_screen_height(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_ui_spec(
+        name="settings-panel",
+        title="Settings Panel",
+        screen_width=400,
+        screen_height=280,
+        components=[
+            {
+                "id": "heading",
+                "type": "text",
+                "name": "Heading",
+                "x": 24,
+                "y": 24,
+                "width": 180,
+                "height": 32,
+                "text": "Preferences",
+                "fills": ["#111827"],
+            }
+        ],
+    )
+
+    payload = json.loads(Path(created["source_path"]).read_text(encoding="utf-8"))
+    payload["screen_height"] = 0
+    Path(created["source_path"]).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("UI spec JSON screen_height must be positive" in error for error in result["errors"])

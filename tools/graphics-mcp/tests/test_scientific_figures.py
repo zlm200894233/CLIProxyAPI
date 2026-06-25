@@ -232,6 +232,25 @@ def test_generate_chart_spec_rejects_blank_x_label(tmp_path, monkeypatch):
 
 
 
+def test_generate_chart_spec_rejects_blank_y_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    try:
+        generate_chart_spec(
+            name="growth-curve",
+            title="Growth Curve",
+            chart_type="line",
+            x_label="Day",
+            y_label="   ",
+            series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+        )
+    except ValueError as exc:
+        assert "Chart spec y_label must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank chart spec y_label")
+
+
+
 def test_generate_chart_spec_rejects_mismatched_series_axis_lengths(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -448,6 +467,35 @@ def test_render_scientific_plot_updates_preview_and_svg_export(tmp_path, monkeyp
     assert "Growth Curve" in export_text
 
 
+def test_render_scientific_plot_refreshes_source_metadata_from_updated_spec(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    generated = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[
+            {"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]},
+        ],
+    )
+
+    source_path = Path(generated["source_path"])
+    payload = json.loads(source_path.read_text(encoding="utf-8"))
+    payload["title"] = "Updated Growth Curve"
+    payload["chart_type"] = "bar"
+    source_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    rendered = render_scientific_plot(generated["asset_id"], output_name="growth-curve")
+    loaded = load_graphic_asset(generated["asset_id"])
+
+    assert rendered["asset_id"] == loaded["metadata"]["rendered_asset_id"]
+    assert loaded["metadata"]["title"] == "Updated Growth Curve"
+    assert loaded["metadata"]["chart_type"] == "bar"
+    assert loaded["metadata"]["preview_svg"]
+
+
 
 def test_render_scientific_plot_rejects_non_object_source_json(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
@@ -506,6 +554,43 @@ def test_render_scientific_plot_rejects_non_string_title(tmp_path, monkeypatch):
         assert "Chart spec source JSON title must be a string" in str(exc)
     else:
         raise AssertionError("Expected ValueError for non-string chart spec title")
+
+
+
+def test_render_scientific_plot_rejects_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": "   ",
+                "chart_type": "line",
+                "x_label": "Day",
+                "y_label": "OD600",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        render_scientific_plot(created["asset_id"], output_name="growth-curve")
+    except ValueError as exc:
+        assert "Chart spec source JSON title must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank chart spec title")
 
 
 
@@ -616,6 +701,43 @@ def test_render_scientific_plot_rejects_blank_x_label(tmp_path, monkeypatch):
         assert "Chart spec source JSON x_label must not be blank" in str(exc)
     else:
         raise AssertionError("Expected ValueError for blank chart spec x_label")
+
+
+
+def test_render_scientific_plot_rejects_blank_y_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": "Growth Curve",
+                "chart_type": "line",
+                "x_label": "Day",
+                "y_label": "   ",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        render_scientific_plot(created["asset_id"], output_name="growth-curve")
+    except ValueError as exc:
+        assert "Chart spec source JSON y_label must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank chart spec y_label")
 
 
 
@@ -1093,6 +1215,72 @@ def test_compose_multi_panel_figure_rejects_non_string_title(tmp_path, monkeypat
 
 
 
+def test_compose_multi_panel_figure_rejects_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+
+    try:
+        compose_multi_panel_figure(name="figure-1", title="   ", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+    except ValueError as exc:
+        assert "Figure title must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank figure title")
+
+
+
+def test_compose_multi_panel_figure_rejects_non_string_panel_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+
+    try:
+        compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": 123}])
+    except ValueError as exc:
+        assert "Figure panel label must be a string" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for non-string figure panel label")
+
+
+
+def test_compose_multi_panel_figure_rejects_blank_panel_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+
+    try:
+        compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "   "}])
+    except ValueError as exc:
+        assert "Figure panel label must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank figure panel label")
+
+
+
 def test_compose_multi_panel_figure_rejects_empty_panels(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -1346,6 +1534,34 @@ def test_generate_figure_caption_rejects_non_string_title(tmp_path, monkeypatch)
 
 
 
+def test_generate_figure_caption_rejects_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": "   ", "panels": [{"asset_id": chart["asset_id"], "label": "A"}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        generate_figure_caption(figure["asset_id"], focus="growth trend")
+    except ValueError as exc:
+        assert "Figure source JSON title must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank figure title")
+
+
+
 def test_generate_figure_caption_rejects_non_list_panels(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -1455,6 +1671,62 @@ def test_generate_figure_caption_rejects_non_string_panel_asset_id(tmp_path, mon
         assert "Figure source JSON panel asset_id must be a string" in str(exc)
     else:
         raise AssertionError("Expected ValueError for non-string figure panel asset_id")
+
+
+
+def test_generate_figure_caption_rejects_non_string_panel_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": "Figure 1", "panels": [{"asset_id": chart["asset_id"], "label": 123}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        generate_figure_caption(figure["asset_id"], focus="growth trend")
+    except ValueError as exc:
+        assert "Figure source JSON panel label must be a string" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for non-string figure panel label")
+
+
+
+def test_generate_figure_caption_rejects_blank_panel_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": "Figure 1", "panels": [{"asset_id": chart["asset_id"], "label": "   "}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    try:
+        generate_figure_caption(figure["asset_id"], focus="growth trend")
+    except ValueError as exc:
+        assert "Figure source JSON panel label must not be blank" in str(exc)
+    else:
+        raise AssertionError("Expected ValueError for blank figure panel label")
 
 
 
@@ -1592,6 +1864,36 @@ def test_export_publication_package_rebuilds_metadata_from_updated_source(tmp_pa
 
 
 
+def test_export_publication_package_rebuilds_figure_svg_from_updated_source(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1, 2], "y": [0.1, 0.3, 0.5]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+
+    source_path = Path(figure["source_path"])
+    payload = json.loads(source_path.read_text(encoding="utf-8"))
+    payload["title"] = "Updated Figure 1"
+    source_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    exported = export_publication_package(figure["asset_id"], output_name="figure-1")
+    package_dir = Path(exported["package_dir"])
+    figure_svg = (package_dir / "figure.svg").read_text(encoding="utf-8")
+    metadata = json.loads((package_dir / "metadata.json").read_text(encoding="utf-8"))
+
+    assert metadata["title"] == "Updated Figure 1"
+    assert ">Updated Figure 1<" in figure_svg
+    assert ">Figure 1<" not in figure_svg
+
+
+
 def test_validate_graphic_asset_rejects_invalid_chart_spec_json(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -1641,6 +1943,39 @@ def test_validate_graphic_asset_rejects_chart_spec_with_non_string_title(tmp_pat
     result = validate_graphic_asset(created["asset_id"])
     assert result["status"] == "fail"
     assert any("Chart spec JSON title must be a string" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_chart_spec_with_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": "   ",
+                "chart_type": "line",
+                "x_label": "Day",
+                "y_label": "OD600",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Chart spec JSON title must not be blank" in error for error in result["errors"])
 
 
 
@@ -1772,6 +2107,39 @@ def test_validate_graphic_asset_rejects_chart_spec_with_blank_x_label(tmp_path, 
     result = validate_graphic_asset(created["asset_id"])
     assert result["status"] == "fail"
     assert any("Chart spec JSON x_label must not be blank" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_chart_spec_with_blank_y_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    created = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    Path(created["source_path"]).write_text(
+        json.dumps(
+            {
+                "title": "Growth Curve",
+                "chart_type": "line",
+                "x_label": "Day",
+                "y_label": "   ",
+                "series": [{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(created["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Chart spec JSON y_label must not be blank" in error for error in result["errors"])
 
 
 
@@ -2117,6 +2485,30 @@ def test_validate_graphic_asset_rejects_figure_with_non_string_title(tmp_path, m
 
 
 
+def test_validate_graphic_asset_rejects_figure_with_blank_title(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": "   ", "panels": [{"asset_id": chart["asset_id"], "label": "A"}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(figure["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Figure JSON title must not be blank" in error for error in result["errors"])
+
+
+
 def test_validate_graphic_asset_rejects_figure_with_non_list_panels(tmp_path, monkeypatch):
     monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
 
@@ -2210,6 +2602,54 @@ def test_validate_graphic_asset_rejects_figure_panel_with_non_string_asset_id(tm
     result = validate_graphic_asset(figure["asset_id"])
     assert result["status"] == "fail"
     assert any("Figure JSON panel asset_id must be a string" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_figure_panel_with_non_string_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": "Figure 1", "panels": [{"asset_id": chart["asset_id"], "label": 123}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(figure["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Figure JSON panel label must be a string" in error for error in result["errors"])
+
+
+
+def test_validate_graphic_asset_rejects_figure_panel_with_blank_label(tmp_path, monkeypatch):
+    monkeypatch.setenv("GRAPHICS_MCP_ASSETS_ROOT", str(tmp_path / "assets"))
+
+    chart = generate_chart_spec(
+        name="growth-curve",
+        title="Growth Curve",
+        chart_type="line",
+        x_label="Day",
+        y_label="OD600",
+        series=[{"name": "control", "x": [0, 1], "y": [0.1, 0.2]}],
+    )
+    render_scientific_plot(chart["asset_id"])
+    figure = compose_multi_panel_figure(name="figure-1", title="Figure 1", panels=[{"asset_id": chart["asset_id"], "label": "A"}])
+    Path(figure["source_path"]).write_text(
+        json.dumps({"title": "Figure 1", "panels": [{"asset_id": chart["asset_id"], "label": "   "}]}, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    result = validate_graphic_asset(figure["asset_id"])
+    assert result["status"] == "fail"
+    assert any("Figure JSON panel label must not be blank" in error for error in result["errors"])
 
 
 

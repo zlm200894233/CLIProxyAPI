@@ -58,6 +58,8 @@ def render_scientific_plot_asset(store: AssetStore, *, asset_id: str, output_nam
         raise ValueError(f"Chart spec source JSON must be an object for asset {asset_id}")
     if "title" in spec and not isinstance(spec["title"], str):
         raise ValueError(f"Chart spec source JSON title must be a string for asset {asset_id}")
+    if isinstance(spec.get("title"), str) and not spec["title"].strip():
+        raise ValueError(f"Chart spec source JSON title must not be blank for asset {asset_id}")
     if "chart_type" not in spec:
         raise ValueError(f"Chart spec source JSON missing chart_type for asset {asset_id}")
     chart_type_normalized = str(spec["chart_type"]).strip().lower()
@@ -122,9 +124,15 @@ def render_scientific_plot_asset(store: AssetStore, *, asset_id: str, output_nam
     asset = store.save_source_text(asset.asset_id, svg)
     render_preview(asset)
 
-    chart_asset.metadata["preview_svg"] = svg
-    chart_asset.metadata["rendered_asset_id"] = asset.asset_id
+    chart_asset.metadata.update(
+        {
+            "title": str(spec.get("title", chart_asset.metadata.get("title", chart_asset.asset_id))),
+            "chart_type": chart_type_normalized,
+            "preview_svg": svg,
+            "rendered_asset_id": asset.asset_id,
+        }
+    )
     store.save_asset(chart_asset)
     render_preview(chart_asset)
 
-    return store.load_asset(asset.asset_id)
+    return asset

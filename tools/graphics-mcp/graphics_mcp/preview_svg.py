@@ -156,10 +156,39 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
             if not isinstance(payload, dict):
                 errors.append("UI spec JSON must be an object")
             else:
+                if "title" in payload and not isinstance(payload["title"], str):
+                    errors.append("UI spec JSON title must be a string")
+                elif isinstance(payload.get("title"), str) and not payload["title"].strip():
+                    errors.append("UI spec JSON title must not be blank")
+                if "screen_width" not in payload:
+                    errors.append("UI spec JSON missing screen_width")
+                elif not isinstance(payload["screen_width"], int) or isinstance(payload["screen_width"], bool):
+                    errors.append("UI spec JSON screen_width must be an integer")
+                elif payload["screen_width"] <= 0:
+                    errors.append("UI spec JSON screen_width must be positive")
+                if "screen_height" not in payload:
+                    errors.append("UI spec JSON missing screen_height")
+                elif not isinstance(payload["screen_height"], int) or isinstance(payload["screen_height"], bool):
+                    errors.append("UI spec JSON screen_height must be an integer")
+                elif payload["screen_height"] <= 0:
+                    errors.append("UI spec JSON screen_height must be positive")
                 if "components" not in payload:
                     errors.append("UI spec JSON missing components")
                 elif not isinstance(payload.get("components"), list):
                     errors.append("UI spec JSON components must be a list")
+                else:
+                    for component in payload["components"]:
+                        if not isinstance(component, dict):
+                            errors.append("UI spec JSON component entries must be objects")
+                            break
+                        missing = [field for field in ("id", "type") if field not in component]
+                        if missing:
+                            errors.append(f"UI spec JSON component missing required field: {', '.join(missing)}")
+                            break
+                        fills = component.get("fills") or []
+                        if not isinstance(fills, list):
+                            errors.append("UI spec JSON component fills must be a list")
+                            break
     elif asset.kind == "chart-spec":
         try:
             payload = json.loads(text)
@@ -171,6 +200,8 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
             else:
                 if "title" in payload and not isinstance(payload["title"], str):
                     errors.append("Chart spec JSON title must be a string")
+                elif isinstance(payload.get("title"), str) and not payload["title"].strip():
+                    errors.append("Chart spec JSON title must not be blank")
                 if "chart_type" not in payload:
                     errors.append("Chart spec JSON missing chart_type")
                 elif str(payload["chart_type"]).strip().lower() not in {"bar", "line", "scatter"}:
@@ -240,6 +271,8 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
             else:
                 if "title" in payload and not isinstance(payload["title"], str):
                     errors.append("Figure JSON title must be a string")
+                elif isinstance(payload.get("title"), str) and not payload["title"].strip():
+                    errors.append("Figure JSON title must not be blank")
                 if "panels" not in payload:
                     errors.append("Figure JSON missing panels")
                 elif not isinstance(payload.get("panels"), list):
@@ -250,6 +283,12 @@ def validate_asset(asset: GraphicAsset) -> dict[str, Any]:
                     for panel in payload["panels"]:
                         if not isinstance(panel, dict):
                             errors.append("Figure JSON panel entries must be objects")
+                            break
+                        if "label" in panel and not isinstance(panel["label"], str):
+                            errors.append("Figure JSON panel label must be a string")
+                            break
+                        if isinstance(panel.get("label"), str) and not panel["label"].strip():
+                            errors.append("Figure JSON panel label must not be blank")
                             break
                         if not panel.get("asset_id"):
                             errors.append("Figure JSON panels must include asset_id")

@@ -52,6 +52,8 @@ def compose_multi_panel_figure_asset(
 ) -> GraphicAsset:
     if not isinstance(title, str):
         raise ValueError("Figure title must be a string")
+    if not title.strip():
+        raise ValueError("Figure title must not be blank")
     if not panels:
         raise ValueError("Figure panels must not be empty")
     for panel in panels:
@@ -61,6 +63,10 @@ def compose_multi_panel_figure_asset(
             raise ValueError("Figure panels must include asset_id")
         if not isinstance(panel.get("asset_id"), str):
             raise ValueError("Figure panel asset_id must be a string")
+        if "label" in panel and not isinstance(panel["label"], str):
+            raise ValueError("Figure panel label must be a string")
+        if isinstance(panel.get("label"), str) and not panel["label"].strip():
+            raise ValueError("Figure panel label must not be blank")
         if not panel["asset_id"].strip():
             raise ValueError("Figure panel asset_id must not be blank")
         panel_asset_path = Path(panel["asset_id"])
@@ -96,6 +102,8 @@ def generate_figure_caption_for_asset(store: AssetStore, *, asset_id: str, focus
         raise ValueError(f"Figure source JSON must be an object for asset {asset_id}")
     if "title" in payload and not isinstance(payload["title"], str):
         raise ValueError(f"Figure source JSON title must be a string for asset {asset_id}")
+    if isinstance(payload.get("title"), str) and not payload["title"].strip():
+        raise ValueError(f"Figure source JSON title must not be blank for asset {asset_id}")
     if not isinstance(payload.get("panels"), list):
         raise ValueError(f"Figure source JSON panels must be a list for asset {asset_id}")
     if not payload["panels"]:
@@ -107,6 +115,10 @@ def generate_figure_caption_for_asset(store: AssetStore, *, asset_id: str, focus
             raise ValueError(f"Figure source JSON panels must include asset_id for asset {asset_id}")
         if not isinstance(panel.get("asset_id"), str):
             raise ValueError(f"Figure source JSON panel asset_id must be a string for asset {asset_id}")
+        if "label" in panel and not isinstance(panel["label"], str):
+            raise ValueError(f"Figure source JSON panel label must be a string for asset {asset_id}")
+        if isinstance(panel.get("label"), str) and not panel["label"].strip():
+            raise ValueError(f"Figure source JSON panel label must not be blank for asset {asset_id}")
         if not panel["asset_id"].strip():
             raise ValueError(f"Figure source JSON panel asset_id must not be blank for asset {asset_id}")
         panel_asset_path = Path(panel["asset_id"])
@@ -130,12 +142,21 @@ def export_publication_package_asset(
     package_dir = store.assets_root / asset.asset_id / "export" / f"{package_name}.package"
     package_dir.mkdir(parents=True, exist_ok=True)
 
-    figure_svg_path = export_asset(asset, format="svg", output_name="figure")
+    source_text = asset.source_file(store.assets_root).read_text(encoding="utf-8")
+    try:
+        payload = json.loads(source_text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid figure source JSON for asset {asset_id}") from exc
+    if not isinstance(payload, dict):
+        raise ValueError(f"Figure source JSON must be an object for asset {asset_id}")
+
+    asset.metadata["preview_svg"] = _compose_preview(store, str(payload.get("title", asset.asset_id)), payload["panels"])
+    store.save_asset(asset)
+    figure_svg_path = render_preview(asset)
     caption = generate_figure_caption_for_asset(store, asset_id=asset_id, focus="publication summary")
-    payload = json.loads(asset.source_file(store.assets_root).read_text(encoding="utf-8"))
     metadata = {
         "asset_id": asset.asset_id,
-        "title": payload.get("title", asset.asset_id) if isinstance(payload, dict) else asset.asset_id,
+        "title": payload.get("title", asset.asset_id),
         "package_name": package_name,
         "source_format": asset.source_format,
     }
