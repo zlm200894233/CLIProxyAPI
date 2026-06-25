@@ -63,3 +63,19 @@ def test_readme_documents_both_usage_styles():
     assert "cliproxy-image" in readme
     assert "E:/MyData/ClaudeCode/cliproxy-image/assets" in readme
     assert "E:/MyData/ClaudeCode/cliproxy-image/generated-images" in readme
+
+
+
+def test_project_registration_pins_runtime_storage_to_e_drive():
+    root = Path(__file__).resolve().parents[3]
+    payload = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))
+
+    env = payload["servers"]["cliproxy-image"]["env"]
+    assert env["CLIPROXY_IMAGE_DATA_ROOT"] == "E:/MyData/ClaudeCode/cliproxy-image"
+    assert env["GRAPHICS_MCP_ASSETS_ROOT"] == "E:/MyData/ClaudeCode/cliproxy-image/assets"
+    assert env["CLIPROXY_IMAGE_OUTPUT_DIR"] == "E:/MyData/ClaudeCode/cliproxy-image/generated-images"
+    assert env["PYTHONPYCACHEPREFIX"] == "E:/MyData/ClaudeCode/cliproxy-image/pycache"
+    assert env["MPLCONFIGDIR"] == "E:/MyData/ClaudeCode/cliproxy-image/matplotlib"
+    assert env["TMP"] == "E:/MyData/ClaudeCode/cliproxy-image/tmp"
+    assert env["TEMP"] == "E:/MyData/ClaudeCode/cliproxy-image/tmp"
+    assert env["TMPDIR"] == "E:/MyData/ClaudeCode/cliproxy-image/tmp"

@@ -3,7 +3,17 @@
     "cliproxy-image": {
       "command": "python",
       "args": ["tools/graphics-mcp/graphics_mcp_server.py"],
-      "cwd": "."
+      "cwd": ".",
+      "env": {
+        "CLIPROXY_IMAGE_DATA_ROOT": "E:/MyData/ClaudeCode/cliproxy-image",
+        "GRAPHICS_MCP_ASSETS_ROOT": "E:/MyData/ClaudeCode/cliproxy-image/assets",
+        "CLIPROXY_IMAGE_OUTPUT_DIR": "E:/MyData/ClaudeCode/cliproxy-image/generated-images",
+        "PYTHONPYCACHEPREFIX": "E:/MyData/ClaudeCode/cliproxy-image/pycache",
+        "MPLCONFIGDIR": "E:/MyData/ClaudeCode/cliproxy-image/matplotlib",
+        "TMP": "E:/MyData/ClaudeCode/cliproxy-image/tmp",
+        "TEMP": "E:/MyData/ClaudeCode/cliproxy-image/tmp",
+        "TMPDIR": "E:/MyData/ClaudeCode/cliproxy-image/tmp"
+      }
     }
   }
 }

@@ -127,6 +127,19 @@ def test_generate_image_treats_whitespace_model_override_as_blank(tmp_path, monk
     assert post.call_args.kwargs["json"]["model"] == "configured-default"
 
 
+def test_generate_image_resolves_relative_output_dir_under_generated_images_root(tmp_path, monkeypatch):
+    _set_stable_env(monkeypatch)
+    monkeypatch.setenv("CLIPROXY_IMAGE_OUTPUT_DIR", str(tmp_path / "generated-images"))
+
+    response = _mock_success_response()
+
+    with patch("graphics_mcp.adapters.cliproxy_image.requests.post", return_value=response):
+        result = generate_image(prompt="blue square", output_dir="nested")
+
+    assert Path(result["file_path"]).parent == tmp_path / "generated-images" / "nested"
+
+
+
 def test_generate_image_rejects_missing_api_key(monkeypatch):
     monkeypatch.delenv("CLIPROXY_API_KEY", raising=False)
 

@@ -22,10 +22,12 @@ def _sanitize_file_stem(value: str) -> str:
 
 
 def _resolve_output_dir(output_dir: str | None, default_output_dir: Path) -> Path:
-    chosen = output_dir or str(default_output_dir)
-    path = Path(chosen).expanduser()
-    if not path.is_absolute():
-        path = Path.cwd() / path
+    if output_dir is None:
+        path = default_output_dir.expanduser()
+    else:
+        path = Path(output_dir).expanduser()
+        if not path.is_absolute():
+            path = default_output_dir.expanduser() / path
     try:
         path.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
