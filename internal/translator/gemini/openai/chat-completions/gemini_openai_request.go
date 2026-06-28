@@ -17,6 +17,36 @@ import (
 
 const geminiFunctionThoughtSignature = "skip_thought_signature_validator"
 
+func shouldTrimTrailingGeminiModelPrefill(message gjson.Result) bool {
+	if message.Get("role").String() != "model" {
+		return false
+	}
+	parts := message.Get("parts")
+	if !parts.Exists() || !parts.IsArray() {
+		return true
+	}
+	partResults := parts.Array()
+	if len(partResults) == 0 {
+		return true
+	}
+	for _, part := range partResults {
+		if part.Get("thought").Bool() ||
+			part.Get("thoughtSignature").Exists() ||
+			part.Get("functionCall").Exists() ||
+			part.Get("functionResponse").Exists() ||
+			part.Get("inline_data").Exists() ||
+			part.Get("inlineData").Exists() ||
+			part.Get("executableCode").Exists() ||
+			part.Get("codeExecutionResult").Exists() {
+			return false
+		}
+		if !part.Get("text").Exists() {
+			return false
+		}
+	}
+	return true
+}
+
 // ConvertOpenAIRequestToGemini converts an OpenAI Chat Completions request (raw JSON)
 // into a complete Gemini request JSON. All JSON construction uses sjson and lookups use gjson.
 //
@@ -319,7 +349,7 @@ func ConvertOpenAIRequestToGemini(modelName string, inputRawJSON []byte, _ bool)
 	contents := gjson.GetBytes(out, "contents")
 	if contents.Exists() && contents.IsArray() {
 		arr := contents.Array()
-		if len(arr) > 0 && arr[len(arr)-1].Get("role").String() == "model" {
+		if len(arr) > 0 && shouldTrimTrailingGeminiModelPrefill(arr[len(arr)-1]) {
 			out, _ = sjson.DeleteBytes(out, fmt.Sprintf("contents.%d", len(arr)-1))
 		}
 	}

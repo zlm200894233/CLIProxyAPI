@@ -10,6 +10,7 @@ import (
 
 	sigcompat "github.com/router-for-me/CLIProxyAPI/v7/internal/signature"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/thinking"
+	translatorcommon "github.com/router-for-me/CLIProxyAPI/v7/internal/translator/common"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -100,79 +101,55 @@ func ConvertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream 
 	// Process messages and system
 	messagesJSON := []byte(`[]`)
 
-	// Collect Claude system content so it can be folded into the emitted
-	// conversation flow without sending OpenAI role:"system" messages.
-	systemContentItems := make([][]byte, 0)
+	// Handle system message first
+	systemMsgJSON := []byte(`{"role":"system","content":[]}`)
+	hasSystemContent := false
 	appendSystemContent := func(content gjson.Result) {
 		if !content.Exists() {
 			return
 		}
 		if content.Type == gjson.String {
-			text := content.String()
-			if text == "" || util.IsClaudeCodeAttributionSystemText(text) {
+			if content.String() == "" || util.IsClaudeCodeAttributionSystemText(content.String()) {
 				return
 			}
 			oldSystem := []byte(`{"type":"text","text":""}`)
-			oldSystem, _ = sjson.SetBytes(oldSystem, "text", text)
-			systemContentItems = append(systemContentItems, oldSystem)
+			oldSystem, _ = sjson.SetBytes(oldSystem, "text", content.String())
+			systemMsgJSON, _ = sjson.SetRawBytes(systemMsgJSON, "content.-1", oldSystem)
+			hasSystemContent = true
 			return
 		}
 		if content.IsArray() {
 			content.ForEach(func(_, item gjson.Result) bool {
-				if item.Get("type").String() == "text" && util.IsClaudeCodeAttributionSystemText(item.Get("text").String()) {
-					return true
-				}
 				if contentItem, ok := convertClaudeContentPart(item); ok {
-					systemContentItems = append(systemContentItems, []byte(contentItem))
+					systemMsgJSON, _ = sjson.SetRawBytes(systemMsgJSON, "content.-1", []byte(contentItem))
+					hasSystemContent = true
 				}
 				return true
 			})
 		}
 	}
-	emitPendingSystemAsUser := func() {
-		if len(systemContentItems) == 0 {
-			return
-		}
-		msgJSON := []byte(`{"role":"user","content":[]}`)
-		for _, contentItem := range systemContentItems {
-			msgJSON, _ = sjson.SetRawBytes(msgJSON, "content.-1", contentItem)
-		}
-		messagesJSON, _ = sjson.SetRawBytes(messagesJSON, "-1", msgJSON)
-		systemContentItems = nil
-	}
-	prependPendingSystemContent := func(contentItems [][]byte) [][]byte {
-		if len(systemContentItems) == 0 {
-			return contentItems
-		}
-		merged := make([][]byte, 0, len(systemContentItems)+len(contentItems))
-		merged = append(merged, systemContentItems...)
-		merged = append(merged, contentItems...)
-		systemContentItems = nil
-		return merged
-	}
+
 	if system := root.Get("system"); system.Exists() {
 		appendSystemContent(system)
 	}
-	if messages := root.Get("messages"); messages.Exists() && messages.IsArray() {
-		messages.ForEach(func(_, message gjson.Result) bool {
-			if message.Get("role").String() == "system" {
-				appendSystemContent(message.Get("content"))
-			}
-			return true
-		})
+	// Only add system message if it has content
+	if hasSystemContent {
+		messagesJSON, _ = sjson.SetRawBytes(messagesJSON, "-1", systemMsgJSON)
 	}
 
 	// Process Anthropic messages
 	if messages := root.Get("messages"); messages.Exists() && messages.IsArray() {
 		messages.ForEach(func(_, message gjson.Result) bool {
 			role := message.Get("role").String()
+			contentResult := message.Get("content")
 			if role == "system" {
+				if reminderText, ok := translatorcommon.ClaudeMessageSystemReminderText(contentResult); ok {
+					msgJSON := []byte(`{"role":"user","content":[{"type":"text","text":""}]}`)
+					msgJSON, _ = sjson.SetBytes(msgJSON, "content.0.text", reminderText)
+					messagesJSON, _ = sjson.SetRawBytes(messagesJSON, "-1", msgJSON)
+				}
 				return true
 			}
-			if role != "user" {
-				emitPendingSystemAsUser()
-			}
-			contentResult := message.Get("content")
 
 			// Handle content
 			if contentResult.Exists() && contentResult.IsArray() {
@@ -245,10 +222,6 @@ func ConvertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream 
 					reasoningContent = strings.Join(reasoningParts, "\n\n")
 				}
 
-				if role == "user" {
-					contentItems = prependPendingSystemContent(contentItems)
-				}
-
 				hasContent := len(contentItems) > 0
 				hasReasoning := reasoningContent != ""
 				hasToolCalls := len(toolCalls) > 0
@@ -312,29 +285,15 @@ func ConvertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream 
 
 			} else if contentResult.Exists() && contentResult.Type == gjson.String {
 				// Simple string content
-				if role == "user" && len(systemContentItems) > 0 {
-					msgJSON := []byte(`{"role":"user","content":[]}`)
-					for _, contentItem := range systemContentItems {
-						msgJSON, _ = sjson.SetRawBytes(msgJSON, "content.-1", contentItem)
-					}
-					textItem := []byte(`{"type":"text","text":""}`)
-					textItem, _ = sjson.SetBytes(textItem, "text", contentResult.String())
-					msgJSON, _ = sjson.SetRawBytes(msgJSON, "content.-1", textItem)
-					messagesJSON, _ = sjson.SetRawBytes(messagesJSON, "-1", msgJSON)
-					systemContentItems = nil
-				} else {
-					msgJSON := []byte(`{"role":"","content":""}`)
-					msgJSON, _ = sjson.SetBytes(msgJSON, "role", role)
-					msgJSON, _ = sjson.SetBytes(msgJSON, "content", contentResult.String())
-					messagesJSON, _ = sjson.SetRawBytes(messagesJSON, "-1", msgJSON)
-				}
+				msgJSON := []byte(`{"role":"","content":""}`)
+				msgJSON, _ = sjson.SetBytes(msgJSON, "role", role)
+				msgJSON, _ = sjson.SetBytes(msgJSON, "content", contentResult.String())
+				messagesJSON, _ = sjson.SetRawBytes(messagesJSON, "-1", msgJSON)
 			}
 
 			return true
 		})
 	}
-
-	emitPendingSystemAsUser()
 
 	// Set messages
 	if msgs := gjson.ParseBytes(messagesJSON); msgs.IsArray() && len(msgs.Array()) > 0 {
@@ -352,7 +311,7 @@ func ConvertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream 
 
 			// Convert Anthropic input_schema to OpenAI function parameters
 			if inputSchema := tool.Get("input_schema"); inputSchema.Exists() {
-				openAIToolJSON, _ = sjson.SetBytes(openAIToolJSON, "function.parameters", inputSchema.Value())
+				openAIToolJSON, _ = sjson.SetBytes(openAIToolJSON, "function.parameters", normalizeObjectSchemaProperties(inputSchema.Value()))
 			}
 
 			toolsJSON, _ = sjson.SetRawBytes(toolsJSON, "-1", openAIToolJSON)
@@ -389,6 +348,28 @@ func ConvertClaudeRequestToOpenAI(modelName string, inputRawJSON []byte, stream 
 	}
 
 	return out
+}
+
+func normalizeObjectSchemaProperties(schema any) any {
+	switch value := schema.(type) {
+	case map[string]any:
+		if schemaType, ok := value["type"].(string); ok && schemaType == "object" {
+			if _, ok := value["properties"]; !ok {
+				value["properties"] = map[string]any{}
+			}
+		}
+		for key, child := range value {
+			value[key] = normalizeObjectSchemaProperties(child)
+		}
+		return value
+	case []any:
+		for i, child := range value {
+			value[i] = normalizeObjectSchemaProperties(child)
+		}
+		return value
+	default:
+		return schema
+	}
 }
 
 func shouldMapClaudeThinkingToGPTReasoning(part gjson.Result) bool {

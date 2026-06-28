@@ -523,6 +523,9 @@ func (h *Host) pluginIdentityCurrent(id string, path string, version string) boo
 		return false
 	}
 	path = cleanPluginPath(path)
+	if path == "" && version == "" {
+		return true
+	}
 	if path == "" || h.activePluginPaths[id] != path {
 		return false
 	}

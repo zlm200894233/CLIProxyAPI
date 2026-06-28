@@ -14,6 +14,7 @@ import (
 
 	sigcompat "github.com/router-for-me/CLIProxyAPI/v7/internal/signature"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/thinking"
+	translatorcommon "github.com/router-for-me/CLIProxyAPI/v7/internal/translator/common"
 	"github.com/router-for-me/CLIProxyAPI/v7/internal/util"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -47,49 +48,36 @@ func ConvertClaudeRequestToCodex(modelName string, inputRawJSON []byte, _ bool) 
 	template, _ = sjson.SetBytes(template, "model", modelName)
 
 	// Process system messages and convert them to input content format.
-	developerMessage := []byte(`{"type":"message","role":"developer","content":[]}`)
-	developerContentIndex := 0
+	systemsResult := rootResult.Get("system")
+	if systemsResult.Exists() {
+		message := []byte(`{"type":"message","role":"developer","content":[]}`)
+		contentIndex := 0
 
-	appendDeveloperText := func(text string) {
-		if text == "" || util.IsClaudeCodeAttributionSystemText(text) {
-			return
+		appendSystemText := func(text string) {
+			if text == "" || util.IsClaudeCodeAttributionSystemText(text) {
+				return
+			}
+
+			message, _ = sjson.SetBytes(message, fmt.Sprintf("content.%d.type", contentIndex), "input_text")
+			message, _ = sjson.SetBytes(message, fmt.Sprintf("content.%d.text", contentIndex), text)
+			contentIndex++
 		}
 
-		developerMessage, _ = sjson.SetBytes(developerMessage, fmt.Sprintf("content.%d.type", developerContentIndex), "input_text")
-		developerMessage, _ = sjson.SetBytes(developerMessage, fmt.Sprintf("content.%d.text", developerContentIndex), text)
-		developerContentIndex++
-	}
-
-	appendDeveloperContent := func(content gjson.Result) {
-		if content.Type == gjson.String {
-			appendDeveloperText(content.String())
-			return
-		}
-		if content.IsArray() {
-			contentResults := content.Array()
-			for i := 0; i < len(contentResults); i++ {
-				contentResult := contentResults[i]
-				if contentResult.Get("type").String() == "text" {
-					appendDeveloperText(contentResult.Get("text").String())
+		if systemsResult.Type == gjson.String {
+			appendSystemText(systemsResult.String())
+		} else if systemsResult.IsArray() {
+			systemResults := systemsResult.Array()
+			for i := 0; i < len(systemResults); i++ {
+				systemResult := systemResults[i]
+				if systemResult.Get("type").String() == "text" {
+					appendSystemText(systemResult.Get("text").String())
 				}
 			}
 		}
-	}
 
-	if systemsResult := rootResult.Get("system"); systemsResult.Exists() {
-		appendDeveloperContent(systemsResult)
-	}
-	if messagesResult := rootResult.Get("messages"); messagesResult.IsArray() {
-		messageResults := messagesResult.Array()
-		for i := 0; i < len(messageResults); i++ {
-			messageResult := messageResults[i]
-			if messageResult.Get("role").String() == "system" {
-				appendDeveloperContent(messageResult.Get("content"))
-			}
+		if contentIndex > 0 {
+			template, _ = sjson.SetRawBytes(template, "input.-1", message)
 		}
-	}
-	if developerContentIndex > 0 {
-		template, _ = sjson.SetRawBytes(template, "input.-1", developerMessage)
 	}
 
 	// Process messages and transform their contents to appropriate formats.
@@ -101,6 +89,11 @@ func ConvertClaudeRequestToCodex(modelName string, inputRawJSON []byte, _ bool) 
 			messageResult := messageResults[i]
 			messageRole := messageResult.Get("role").String()
 			if messageRole == "system" {
+				if reminderText, ok := translatorcommon.ClaudeMessageSystemReminderText(messageResult.Get("content")); ok {
+					message := []byte(`{"type":"message","role":"user","content":[{"type":"input_text","text":""}]}`)
+					message, _ = sjson.SetBytes(message, "content.0.text", reminderText)
+					template, _ = sjson.SetRawBytes(template, "input.-1", message)
+				}
 				continue
 			}
 
@@ -340,11 +333,27 @@ func ConvertClaudeRequestToCodex(modelName string, inputRawJSON []byte, _ bool) 
 	}
 	template, _ = sjson.SetBytes(template, "reasoning.effort", reasoningEffort)
 	template, _ = sjson.SetBytes(template, "reasoning.summary", "auto")
+	if serviceTier := normalizeCodexServiceTier(rootResult.Get("service_tier")); serviceTier != "" {
+		template, _ = sjson.SetBytes(template, "service_tier", serviceTier)
+	}
 	template, _ = sjson.SetBytes(template, "stream", true)
 	template, _ = sjson.SetBytes(template, "store", false)
 	template, _ = sjson.SetBytes(template, "include", []string{"reasoning.encrypted_content"})
 
 	return template
+}
+
+func normalizeCodexServiceTier(result gjson.Result) string {
+	if !result.Exists() || result.Type != gjson.String {
+		return ""
+	}
+
+	switch strings.ToLower(strings.TrimSpace(result.String())) {
+	case "fast", "priority":
+		return "priority"
+	default:
+		return ""
+	}
 }
 
 // shortenCodexCallIDIfNeeded keeps Claude tool IDs within the OpenAI Responses
