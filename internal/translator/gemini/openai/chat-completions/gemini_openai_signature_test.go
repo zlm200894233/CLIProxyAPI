@@ -49,3 +49,4 @@ func TestConvertOpenAIRequestToGemini_ToolCallSignatureCompatibility(t *testing.
 		})
 	}
 }
+
