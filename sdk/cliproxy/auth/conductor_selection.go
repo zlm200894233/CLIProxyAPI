@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"sort"
@@ -753,6 +754,29 @@ func (m *Manager) retryAllowed(attempt int, providers []string) bool {
 	return false
 }
 
+func shouldRetryTransientTransportError(err error, providers []string) bool {
+	if err == nil {
+		return false
+	}
+	codexProvider := false
+	for _, provider := range providers {
+		if strings.EqualFold(strings.TrimSpace(provider), "codex") {
+			codexProvider = true
+			break
+		}
+	}
+	if !codexProvider {
+		return false
+	}
+	if errors.Is(err, io.EOF) {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(err.Error()))
+	return strings.Contains(lower, "unexpected eof") ||
+		strings.Contains(lower, ": eof") ||
+		strings.Contains(lower, "transport connection broken")
+}
+
 func (m *Manager) shouldRetryAfterError(err error, attempt int, providers []string, model string, maxWait time.Duration) (time.Duration, bool) {
 	if err == nil {
 		return 0, false
@@ -777,6 +801,12 @@ func (m *Manager) shouldRetryAfterError(err error, attempt int, providers []stri
 			return 0, false
 		}
 		return wait, true
+	}
+	if shouldRetryTransientTransportError(err, providers) {
+		if !m.retryAllowed(attempt, providers) {
+			return 0, false
+		}
+		return 0, true
 	}
 	if status != http.StatusTooManyRequests {
 		return 0, false
